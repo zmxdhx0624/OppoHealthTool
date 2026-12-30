@@ -25,6 +25,7 @@ object AppPrefs {
 
     const val KEY_VERBOSE_LOG = "feature_verbose_log"
     const val KEY_DEMO_HOOK = "feature_demo_hook"
+    const val KEY_AUTO_UPDATE = "feature_auto_update"
     const val KEY_WRIST_TEMP = "feature_wrist_temp"
     const val KEY_WAKE_ENABLED = "feature_wake_enabled"
     const val KEY_SLEEP_MODE_ALARM = "feature_sleep_mode_alarm"

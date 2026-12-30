@@ -66,6 +66,7 @@ fun AppRoot() {
 
     var verboseLog by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_VERBOSE_LOG, false)) }
     var demoHook by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_DEMO_HOOK, false)) }
+    var autoUpdate by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_AUTO_UPDATE, true)) }
     var wristTemp by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_WRIST_TEMP, true)) }
     var wakeEnabled by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_WAKE_ENABLED, true)) }
     var sleepModeAlarm by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_SLEEP_MODE_ALARM, false)) }
@@ -152,7 +153,8 @@ fun AppRoot() {
     val haptics = LocalHapticFeedback.current
     val uriHandler = LocalUriHandler.current
     var startupUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(autoUpdate) {
+        if (!autoUpdate) return@LaunchedEffect
         val currentVersion = try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.7"
         } catch (_: Throwable) { "1.0.7" }
@@ -235,9 +237,11 @@ fun AppRoot() {
                         theme = theme,
                         verboseLog = verboseLog,
                         demoHook = demoHook,
+                        autoUpdate = autoUpdate,
                         themeMode = themeMode,
                         onVerboseLog = { v -> verboseLog = v; persist(AppPrefs.KEY_VERBOSE_LOG, v) },
                         onDemoHook = { v -> demoHook = v; persist(AppPrefs.KEY_DEMO_HOOK, v) },
+                        onAutoUpdate = { v -> autoUpdate = v; persist(AppPrefs.KEY_AUTO_UPDATE, v) },
                         onThemeMode = { v -> themeMode = v; persist(AppPrefs.KEY_THEME_MODE, v) }
                     )
                 }
@@ -324,5 +328,5 @@ uniform float2 size;
 half4 main(float2 coord) {
     float blurAlpha = 1.0 - smoothstep(0.0, size.y * 0.78, coord.y);
     return content.eval(coord) * blurAlpha;
-
+}
 """

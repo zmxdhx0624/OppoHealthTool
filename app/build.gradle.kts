@@ -28,8 +28,8 @@ android {
         applicationId = "com.oppohealth.tool"
         minSdk = 29
         targetSdk = 36
-        versionCode = 62
-        versionName = "1.0.7"
+        versionCode = 63
+        versionName = "1.0.8"
     }
 
     signingConfigs {
