@@ -16,6 +16,8 @@ object ModuleState {
     const val EXTRA_WAKE_ENABLED = "wake_enabled"
     const val EXTRA_SLEEP_MODE_ALARM = "sleep_mode_alarm"
     const val EXTRA_WAKE_MINUTES = "wake_minutes"
+    const val EXTRA_SNORE_ENABLED = "snore_enabled"
+    const val EXTRA_SNORE_SLEEP_MODE = "snore_sleep_mode"
     const val TARGET_PACKAGE = "com.heytap.health"
 
     fun broadcastState(
@@ -23,7 +25,9 @@ object ModuleState {
         wristTemp: Boolean,
         wakeEnabled: Boolean,
         sleepModeAlarm: Boolean,
-        wakeMinutes: Int
+        wakeMinutes: Int,
+        snoreEnabled: Boolean = false,
+        snoreSleepMode: Boolean = false
     ) {
         val intent = Intent(ACTION_STATE_CHANGED)
             .setPackage(TARGET_PACKAGE)
@@ -31,6 +35,8 @@ object ModuleState {
             .putExtra(EXTRA_WAKE_ENABLED, wakeEnabled)
             .putExtra(EXTRA_SLEEP_MODE_ALARM, sleepModeAlarm)
             .putExtra(EXTRA_WAKE_MINUTES, wakeMinutes)
+            .putExtra(EXTRA_SNORE_ENABLED, snoreEnabled)
+            .putExtra(EXTRA_SNORE_SLEEP_MODE, snoreSleepMode)
         try {
             context.sendStickyBroadcast(intent)
         } catch (_: Throwable) {
@@ -48,7 +54,9 @@ object ModuleState {
             wristTemp = enabled,
             wakeEnabled = prefs.getBoolean(AppPrefs.KEY_WAKE_ENABLED, true),
             sleepModeAlarm = prefs.getBoolean(AppPrefs.KEY_SLEEP_MODE_ALARM, false),
-            wakeMinutes = prefs.getInt(AppPrefs.KEY_WAKE_MINUTES, AppPrefs.DEFAULT_WAKE_MINUTES)
+            wakeMinutes = prefs.getInt(AppPrefs.KEY_WAKE_MINUTES, AppPrefs.DEFAULT_WAKE_MINUTES),
+            snoreEnabled = prefs.getBoolean(AppPrefs.KEY_SNORE_ENABLED, false),
+            snoreSleepMode = prefs.getBoolean(AppPrefs.KEY_SNORE_SLEEP_MODE, false)
         )
     }
 }

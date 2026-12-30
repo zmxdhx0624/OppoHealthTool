@@ -2,6 +2,7 @@ package com.zmx.liquidxposed.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -12,8 +13,12 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,19 +56,28 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlin.math.abs
@@ -75,17 +89,21 @@ fun FeatureScreen(
     wristTemp: Boolean,
     onWristTemp: (Boolean) -> Unit,
     wakeEnabled: Boolean,
-    sleepModeAlarm: Boolean,
+    wakeScheme: Int,
     wakeMinutes: Int,
+    snoreEnabled: Boolean,
+    snoreScheme: Int,
     onWakeEnabled: (Boolean) -> Unit,
-    onSleepModeAlarm: (Boolean) -> Unit,
-    onWakeMinutes: (Int) -> Unit
+    onWakeScheme: (Int) -> Unit,
+    onWakeMinutes: (Int) -> Unit,
+    onSnoreEnabled: (Boolean) -> Unit,
+    onSnoreScheme: (Int) -> Unit
 ) {
     val hours = (wakeMinutes / 60).coerceIn(0, 23)
     val minutes = (wakeMinutes % 60).coerceIn(0, 59)
     val hourValues = (0..23).toList()
     val minuteValues = (0..59).toList()
-    val showDuration = wakeEnabled || sleepModeAlarm
+    val showDuration = wakeEnabled
     val dividerColor = if (theme.isLight) Color(0x1F000000) else Color(0x1FFFFFFF)
     val selectorColor = if (theme.isLight) Color(0x0F000000) else Color(0x1FFFFFFF)
     var pickerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -129,37 +147,18 @@ fun FeatureScreen(
                 BasicText("睡眠", style = TextStyle(color = theme.subColor, fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 Spacer(Modifier.height(14.dp))
 
-                // 定时唤醒：睡眠状态触发；开启定时睡眠闹钟后自动关闭并禁用
-                Column(Modifier.alpha(if (sleepModeAlarm) 0.42f else 1f)) {
-                    ToggleRow(
-                        title = "定时唤醒",
-                        subtitle = "依据睡眠状态：检测到入睡后，按设定时长创建唤醒闹钟",
-                        checked = wakeEnabled,
-                        onCheckedChange = onWakeEnabled,
-                        accent = theme.accent,
-                        contentColor = theme.contentColor,
-                        subColor = theme.subColor,
-                        enabled = !sleepModeAlarm
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-                Box(Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
-                Spacer(Modifier.height(14.dp))
-
                 ToggleRow(
-                    title = "定时唤醒方案2",
-                    subtitle = "判断方式：联动免打扰（打开「睡眠-作息习惯与提醒-联动手机免打扰」后生效）",
-                    checked = sleepModeAlarm,
-                    onCheckedChange = onSleepModeAlarm,
+                    title = "定时唤醒",
+                    subtitle = "开启后按设定时长创建睡眠唤醒闹钟",
+                    checked = wakeEnabled,
+                    onCheckedChange = onWakeEnabled,
                     accent = theme.accent,
                     contentColor = theme.contentColor,
                     subColor = theme.subColor
                 )
 
-                // 两个定时闹钟都关闭时隐藏时长选择器，展开/收起带过渡动画
                 AnimatedVisibility(
-                    visible = showDuration,
+                    visible = wakeEnabled,
                     enter = expandVertically(
                         animationSpec = tween(320, easing = FastOutSlowInEasing),
                         expandFrom = Alignment.Top
@@ -171,6 +170,17 @@ fun FeatureScreen(
                 ) {
                     Column {
                         Spacer(Modifier.height(14.dp))
+                        DetectionSchemeSelector(
+                            selected = wakeScheme,
+                            onSelected = onWakeScheme,
+                            descriptions = listOf(
+                                "依据睡眠状态：检测到入睡后，按设定时长创建唤醒闹钟",
+                                "依据联动免打扰：手表进入睡眠模式后按设定时长创建唤醒闹钟（需打开「睡眠-作息习惯与提醒-联动手机免打扰」）"
+                            ),
+                            theme = theme,
+                            backdrop = backdrop
+                        )
+                        Spacer(Modifier.height(14.dp))
                         Box(Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
                         Spacer(Modifier.height(14.dp))
 
@@ -180,7 +190,6 @@ fun FeatureScreen(
                         )
                         Spacer(Modifier.height(8.dp))
 
-                        // 默认收起成一行小计时条，点击后才展开滚轮，避免上下滑动页面时误触
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -233,10 +242,218 @@ fun FeatureScreen(
                         }
                     }
                 }
+
+                Spacer(Modifier.height(14.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
+                Spacer(Modifier.height(14.dp))
+
+                ToggleRow(
+                    title = "自动检测鼾声",
+                    subtitle = "开启后检测到入睡自动开启手机监测鼾声",
+                    checked = snoreEnabled,
+                    onCheckedChange = onSnoreEnabled,
+                    accent = theme.accent,
+                    contentColor = theme.contentColor,
+                    subColor = theme.subColor
+                )
+
+                AnimatedVisibility(
+                    visible = snoreEnabled,
+                    enter = expandVertically(
+                        animationSpec = tween(320, easing = FastOutSlowInEasing),
+                        expandFrom = Alignment.Top
+                    ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                    exit = shrinkVertically(
+                        animationSpec = tween(260, easing = FastOutSlowInEasing),
+                        shrinkTowards = Alignment.Top
+                    ) + fadeOut(tween(140, easing = FastOutSlowInEasing))
+                ) {
+                    Column {
+                        Spacer(Modifier.height(14.dp))
+                        DetectionSchemeSelector(
+                            selected = snoreScheme,
+                            onSelected = onSnoreScheme,
+                            descriptions = listOf(
+                                "依据睡眠状态：检测到入睡后自动开启手机监测鼾声",
+                                "依据联动免打扰：手表进入睡眠模式后自动开启手机监测鼾声（需打开「睡眠-作息习惯与提醒-联动手机免打扰」）"
+                            ),
+                            theme = theme,
+                            backdrop = backdrop
+                        )
+                    }
+                }
             }
         }
 
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+@Composable
+private fun DetectionSchemeSelector(
+    selected: Int,
+    onSelected: (Int) -> Unit,
+    descriptions: List<String>,
+    theme: GlassTheme,
+    backdrop: Backdrop
+) {
+    val options = listOf("方案一", "方案二")
+    val selectedIndex = selected.coerceIn(0, options.lastIndex)
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    var dragOffsetPx by remember { mutableStateOf<Float?>(null) }
+    val latestSelected by rememberUpdatedState(selectedIndex)
+    val latestOnSelected by rememberUpdatedState(onSelected)
+
+    Column(Modifier.fillMaxWidth()) {
+        BasicText("检测方案", style = TextStyle(color = theme.subColor, fontSize = 12.sp, fontWeight = FontWeight.Medium))
+        Spacer(Modifier.height(8.dp))
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val pointerId = down.id
+                        val startX = down.position.x
+                        val startY = down.position.y
+                        val width = size.width.toFloat()
+                        val segment = width / options.size
+                        val touchSlop = viewConfiguration.touchSlop
+                        var dragging = false
+                        fun selectAt(x: Float, followFinger: Boolean) {
+                            val clamped = x.coerceIn(0f, width - 0.01f)
+                            val index = (clamped / segment).toInt().coerceIn(0, options.lastIndex)
+                            if (followFinger) {
+                                dragOffsetPx = (clamped - segment / 2f).coerceIn(0f, width - segment)
+                            }
+                            if (index != latestSelected) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                latestOnSelected(index)
+                            }
+                        }
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            if (!change.pressed) {
+                                if (!dragging) selectAt(change.position.x, false)
+                                change.consume()
+                                break
+                            }
+                            val dx = change.position.x - startX
+                            val dy = change.position.y - startY
+                            if (!dragging && abs(dx) > touchSlop && abs(dx) > abs(dy)) {
+                                dragging = true
+                            }
+                            if (dragging) {
+                                change.consume()
+                                selectAt(change.position.x, true)
+                            } else if (abs(dy) > touchSlop) {
+                                break
+                            }
+                        }
+                        dragOffsetPx = null
+                    }
+                }
+                .graphicsLayer {
+                    shape = RoundedCornerShape(16.dp)
+                    clip = true
+                }
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { RoundedCornerShape(16.dp) },
+                    effects = {
+                        blur(6f.dp.toPx())
+                        lens(
+                            refractionHeight = 10f.dp.toPx(),
+                            refractionAmount = 12f.dp.toPx(),
+                            depthEffect = true,
+                            chromaticAberration = true
+                        )
+                    },
+                    shadow = null,
+                    highlight = {
+                        Highlight.Default.copy(alpha = 0.4f + 0.25f * theme.lightProgress)
+                    },
+                    onDrawSurface = {
+                        drawRoundRect(
+                            color = lerpColor(Color.White.copy(0.07f), Color(0xFFDBDBDB).copy(0.88f), theme.lightProgress),
+                            cornerRadius = CornerRadius(16f.dp.toPx())
+                        )
+                    }
+                )
+        ) {
+            val segmentWidth = maxWidth / options.size
+            val restingOffset by animateDpAsState(
+                targetValue = segmentWidth * selectedIndex,
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 500f),
+                label = "schemeSegment"
+            )
+            val indicatorOffset = dragOffsetPx?.let { with(density) { it.toDp() } } ?: restingOffset
+            Box(
+                Modifier
+                    .offset(x = indicatorOffset)
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .padding(3.dp)
+                    .graphicsLayer {
+                        shape = RoundedCornerShape(13.dp)
+                        clip = true
+                    }
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { RoundedCornerShape(13.dp) },
+                        effects = {
+                            blur(4f.dp.toPx())
+                            lens(
+                                refractionHeight = 8f.dp.toPx(),
+                                refractionAmount = 10f.dp.toPx(),
+                                depthEffect = true,
+                                chromaticAberration = true
+                            )
+                        },
+                        shadow = null,
+                        highlight = {
+                            Highlight.Default.copy(alpha = 0.65f + 0.25f * theme.lightProgress)
+                        },
+                        onDrawSurface = {
+                            drawRoundRect(
+                                color = lerpColor(Color.White.copy(0.16f), Color.White.copy(0.62f), theme.lightProgress),
+                                cornerRadius = CornerRadius(13f.dp.toPx())
+                            )
+                        }
+                    )
+            )
+            Row(
+                Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                options.forEachIndexed { index, title ->
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BasicText(
+                            title,
+                            style = TextStyle(
+                                color = if (index == selectedIndex) theme.contentColor else theme.subColor,
+                                fontSize = 13.sp,
+                                fontWeight = if (index == selectedIndex) FontWeight.SemiBold else FontWeight.Normal,
+                                textAlign = TextAlign.Center
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        BasicText(
+            descriptions.getOrElse(selectedIndex) { "" },
+            style = TextStyle(color = theme.subColor, fontSize = 12.sp, lineHeight = 17.sp)
+        )
     }
 }
 

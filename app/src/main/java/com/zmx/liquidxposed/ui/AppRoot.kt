@@ -68,9 +68,17 @@ fun AppRoot() {
     var demoHook by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_DEMO_HOOK, false)) }
     var autoUpdate by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_AUTO_UPDATE, true)) }
     var wristTemp by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_WRIST_TEMP, true)) }
-    var wakeEnabled by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_WAKE_ENABLED, true)) }
-    var sleepModeAlarm by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_SLEEP_MODE_ALARM, false)) }
+    val hasWakeScheme = prefs.contains(AppPrefs.KEY_WAKE_SCHEME)
+    val legacyWakeEnabled = prefs.getBoolean(AppPrefs.KEY_WAKE_ENABLED, true)
+    val legacySleepModeAlarm = prefs.getBoolean(AppPrefs.KEY_SLEEP_MODE_ALARM, false)
+    val hasSnoreScheme = prefs.contains(AppPrefs.KEY_SNORE_SCHEME)
+    val legacySnoreEnabled = prefs.getBoolean(AppPrefs.KEY_SNORE_ENABLED, false)
+    val legacySnoreSleepMode = prefs.getBoolean(AppPrefs.KEY_SNORE_SLEEP_MODE, false)
+    var wakeEnabled by remember { mutableStateOf(if (hasWakeScheme) legacyWakeEnabled else (legacyWakeEnabled || legacySleepModeAlarm)) }
+    var wakeScheme by remember { mutableStateOf(if (hasWakeScheme) prefs.getInt(AppPrefs.KEY_WAKE_SCHEME, 0) else if (legacySleepModeAlarm) 1 else 0) }
     var wakeMinutes by remember { mutableStateOf(prefs.getInt(AppPrefs.KEY_WAKE_MINUTES, AppPrefs.DEFAULT_WAKE_MINUTES)) }
+    var snoreEnabled by remember { mutableStateOf(if (hasSnoreScheme) legacySnoreEnabled else (legacySnoreEnabled || legacySnoreSleepMode)) }
+    var snoreScheme by remember { mutableStateOf(if (hasSnoreScheme) prefs.getInt(AppPrefs.KEY_SNORE_SCHEME, 0) else if (legacySnoreSleepMode) 1 else 0) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val activated by ModuleActivation.activated.collectAsState()
 
@@ -111,38 +119,71 @@ fun AppRoot() {
             }
         }.commit()
         if (key == AppPrefs.KEY_WRIST_TEMP || key == AppPrefs.KEY_WAKE_ENABLED ||
-            key == AppPrefs.KEY_SLEEP_MODE_ALARM || key == AppPrefs.KEY_WAKE_MINUTES
+            key == AppPrefs.KEY_SLEEP_MODE_ALARM || key == AppPrefs.KEY_WAKE_MINUTES ||
+            key == AppPrefs.KEY_WAKE_SCHEME || key == AppPrefs.KEY_SNORE_ENABLED ||
+            key == AppPrefs.KEY_SNORE_SLEEP_MODE || key == AppPrefs.KEY_SNORE_SCHEME
         ) {
             ModuleState.broadcastState(
                 context,
                 wristTemp = prefs.getBoolean(AppPrefs.KEY_WRIST_TEMP, true),
-                wakeEnabled = prefs.getBoolean(AppPrefs.KEY_WAKE_ENABLED, true),
-                sleepModeAlarm = prefs.getBoolean(AppPrefs.KEY_SLEEP_MODE_ALARM, false),
-                wakeMinutes = prefs.getInt(AppPrefs.KEY_WAKE_MINUTES, AppPrefs.DEFAULT_WAKE_MINUTES)
+                wakeEnabled = wakeEnabled && wakeScheme == 0,
+                sleepModeAlarm = wakeEnabled && wakeScheme == 1,
+                wakeMinutes = prefs.getInt(AppPrefs.KEY_WAKE_MINUTES, AppPrefs.DEFAULT_WAKE_MINUTES),
+                snoreEnabled = snoreEnabled && snoreScheme == 0,
+                snoreSleepMode = snoreEnabled && snoreScheme == 1
             )
         }
     }
 
-    // 两个定时闹钟功能互斥：开启定时睡眠闹钟会关闭并禁用定时唤醒
-    fun setTimedAlarmModes(wake: Boolean, sleepMode: Boolean) {
-        wakeEnabled = wake
-        sleepModeAlarm = sleepMode
+    fun setWakeConfig(enabled: Boolean, scheme: Int) {
+        wakeEnabled = enabled
+        wakeScheme = scheme
         prefs.edit()
-            .putBoolean(AppPrefs.KEY_WAKE_ENABLED, wake)
-            .putBoolean(AppPrefs.KEY_SLEEP_MODE_ALARM, sleepMode)
+            .putBoolean(AppPrefs.KEY_WAKE_ENABLED, enabled)
+            .putInt(AppPrefs.KEY_WAKE_SCHEME, scheme)
+            .putBoolean(AppPrefs.KEY_SLEEP_MODE_ALARM, enabled && scheme == 1)
             .commit()
         ModuleState.broadcastState(
             context,
             wristTemp = prefs.getBoolean(AppPrefs.KEY_WRIST_TEMP, true),
-            wakeEnabled = wake,
-            sleepModeAlarm = sleepMode,
-            wakeMinutes = prefs.getInt(AppPrefs.KEY_WAKE_MINUTES, AppPrefs.DEFAULT_WAKE_MINUTES)
+            wakeEnabled = enabled && scheme == 0,
+            sleepModeAlarm = enabled && scheme == 1,
+            wakeMinutes = prefs.getInt(AppPrefs.KEY_WAKE_MINUTES, AppPrefs.DEFAULT_WAKE_MINUTES),
+            snoreEnabled = snoreEnabled && snoreScheme == 0,
+            snoreSleepMode = snoreEnabled && snoreScheme == 1
+        )
+    }
+
+    fun setSnoreConfig(enabled: Boolean, scheme: Int) {
+        snoreEnabled = enabled
+        snoreScheme = scheme
+        prefs.edit()
+            .putBoolean(AppPrefs.KEY_SNORE_ENABLED, enabled)
+            .putInt(AppPrefs.KEY_SNORE_SCHEME, scheme)
+            .putBoolean(AppPrefs.KEY_SNORE_SLEEP_MODE, enabled && scheme == 1)
+            .commit()
+        ModuleState.broadcastState(
+            context,
+            wristTemp = prefs.getBoolean(AppPrefs.KEY_WRIST_TEMP, true),
+            wakeEnabled = wakeEnabled && wakeScheme == 0,
+            sleepModeAlarm = wakeEnabled && wakeScheme == 1,
+            wakeMinutes = prefs.getInt(AppPrefs.KEY_WAKE_MINUTES, AppPrefs.DEFAULT_WAKE_MINUTES),
+            snoreEnabled = enabled && scheme == 0,
+            snoreSleepMode = enabled && scheme == 1
         )
     }
 
     // 进入界面时同步一次最新配置，确保目标进程拿到的是当前值
     LaunchedEffect(Unit) {
-        ModuleState.broadcastState(context, wristTemp, wakeEnabled, sleepModeAlarm, wakeMinutes)
+        ModuleState.broadcastState(
+            context,
+            wristTemp,
+            wakeEnabled = wakeEnabled && wakeScheme == 0,
+            sleepModeAlarm = wakeEnabled && wakeScheme == 1,
+            wakeMinutes = wakeMinutes,
+            snoreEnabled = snoreEnabled && snoreScheme == 0,
+            snoreSleepMode = snoreEnabled && snoreScheme == 1
+        )
     }
 
     val backdrop = rememberLayerBackdrop()
@@ -153,18 +194,32 @@ fun AppRoot() {
     val haptics = LocalHapticFeedback.current
     val uriHandler = LocalUriHandler.current
     var startupUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
-    LaunchedEffect(autoUpdate) {
+    var startupCheckRequest by remember { mutableIntStateOf(0) }
+    var startupCheckFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(autoUpdate, startupCheckRequest) {
         if (!autoUpdate) return@LaunchedEffect
+        startupCheckFailed = false
+        if (!isNetworkAvailable(context)) {
+            startupCheckFailed = true
+            return@LaunchedEffect
+        }
         val currentVersion = try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.7"
-        } catch (_: Throwable) { "1.0.7" }
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.9"
+        } catch (_: Throwable) { "1.0.9" }
         val result = withContext(Dispatchers.IO) { UpdateChecker.fetchLatest() }
         result.onSuccess { info ->
             if (UpdateChecker.isNewer(info.version, currentVersion)) {
                 startupUpdate = info
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             }
+        }.onFailure {
+            startupCheckFailed = true
         }
+    }
+    RetryOnNetworkChange(
+        active = autoUpdate && startupCheckFailed && startupUpdate == null
+    ) {
+        startupCheckRequest++
     }
     if (!view.isInEditMode) {
         SideEffect {
@@ -222,15 +277,15 @@ fun AppRoot() {
                         wristTemp = wristTemp,
                         onWristTemp = { v -> wristTemp = v; persist(AppPrefs.KEY_WRIST_TEMP, v) },
                         wakeEnabled = wakeEnabled,
-                        sleepModeAlarm = sleepModeAlarm,
+                        wakeScheme = wakeScheme,
                         wakeMinutes = wakeMinutes,
-                        onWakeEnabled = { v ->
-                            if (v) setTimedAlarmModes(wake = true, sleepMode = false) else setTimedAlarmModes(wake = false, sleepMode = false)
-                        },
-                        onSleepModeAlarm = { v ->
-                            if (v) setTimedAlarmModes(wake = false, sleepMode = true) else setTimedAlarmModes(wake = false, sleepMode = false)
-                        },
-                        onWakeMinutes = { v -> wakeMinutes = v; persist(AppPrefs.KEY_WAKE_MINUTES, v) }
+                        snoreEnabled = snoreEnabled,
+                        snoreScheme = snoreScheme,
+                        onWakeEnabled = { v -> setWakeConfig(enabled = v, scheme = wakeScheme) },
+                        onWakeScheme = { v -> setWakeConfig(enabled = wakeEnabled, scheme = v) },
+                        onWakeMinutes = { v -> wakeMinutes = v; persist(AppPrefs.KEY_WAKE_MINUTES, v) },
+                        onSnoreEnabled = { v -> setSnoreConfig(enabled = v, scheme = snoreScheme) },
+                        onSnoreScheme = { v -> setSnoreConfig(enabled = snoreEnabled, scheme = v) }
                     )
                     else -> SettingsScreen(
                         backdrop = backdrop,

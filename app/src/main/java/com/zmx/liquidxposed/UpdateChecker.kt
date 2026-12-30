@@ -15,18 +15,40 @@ object UpdateChecker {
         "https://api.github.com/repos/zmxdhx0624/OppoHealthTool/releases/latest"
 
     fun fetchLatest(): Result<UpdateInfo> = runCatching {
+        var lastError: Throwable? = null
+        var info: UpdateInfo? = null
+        for (attempt in 0 until 2) {
+            try {
+                info = fetchOnce()
+                break
+            } catch (t: Throwable) {
+                lastError = t
+                if (attempt == 0) {
+                    try {
+                        Thread.sleep(600L)
+                    } catch (_: InterruptedException) {
+                    }
+                }
+            }
+        }
+        info ?: throw (lastError ?: IllegalStateException("update check failed"))
+    }
+
+    private fun fetchOnce(): UpdateInfo {
         val connection = URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
-        connection.connectTimeout = 8000
-        connection.readTimeout = 8000
+        connection.connectTimeout = 10000
+        connection.readTimeout = 10000
+        connection.instanceFollowRedirects = true
         connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("Cache-Control", "no-cache")
         connection.setRequestProperty("User-Agent", "OppoHealthTool")
         try {
             if (connection.responseCode !in 200..299) {
                 error("HTTP ${connection.responseCode}")
             }
             val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            UpdateInfo(
+            return UpdateInfo(
                 version = json.optString("tag_name").removePrefix("v"),
                 htmlUrl = json.optString("html_url"),
                 body = json.optString("body")

@@ -30,6 +30,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -295,14 +296,53 @@ fun SettingsScreen(
         val sourceInteraction = remember { MutableInteractionSource() }
         val updateInteraction = remember { MutableInteractionSource() }
         var checkingUpdate by remember { mutableStateOf(false) }
+        var updateCheckRequest by remember { mutableIntStateOf(0) }
+        var updateCheckFailed by remember { mutableStateOf(false) }
         var updateDialog by remember { mutableStateOf<UpdateDialog?>(null) }
         val updateHaptics = LocalHapticFeedback.current
+        LaunchedEffect(updateCheckRequest) {
+            if (updateCheckRequest == 0) return@LaunchedEffect
+            checkingUpdate = true
+            updateCheckFailed = false
+            if (!isNetworkAvailable(context)) {
+                checkingUpdate = false
+                updateCheckFailed = true
+                updateDialog = UpdateDialog("检查更新", "当前网络未开启，网络开启后将自动重试", null, isError = true)
+                updateHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                return@LaunchedEffect
+            }
+            val result = withContext(Dispatchers.IO) { UpdateChecker.fetchLatest() }
+            checkingUpdate = false
+            val current = try {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.9"
+            } catch (_: Throwable) { "1.0.9" }
+            result.onSuccess { info ->
+                if (UpdateChecker.isNewer(info.version, current)) {
+                    updateDialog = UpdateDialog(
+                        title = "发现新版本 ${info.version}",
+                        message = info.body.ifBlank { "有新版本可用" }.take(500),
+                        url = info.htmlUrl
+                    )
+                } else {
+                    updateDialog = UpdateDialog("检查更新", "当前已是最新版本 $current", null)
+                }
+                updateHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }.onFailure {
+                updateCheckFailed = true
+                updateDialog = UpdateDialog("检查更新", "检查失败，请开启或关闭 VPN 或切换网络，网络可用后将自动重试", null, isError = true)
+                updateHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+        }
+        RetryOnNetworkChange(active = updateCheckFailed && !checkingUpdate) {
+            updateCheckRequest++
+        }
         updateDialog?.let { dialog ->
             UpdateAlertDialog(
                 theme = theme,
                 title = dialog.title,
                 message = dialog.message,
                 hasUpdate = dialog.url != null,
+                isError = dialog.isError,
                 onDismiss = { updateDialog = null },
                 onConfirm = {
                     val url = dialog.url
@@ -363,7 +403,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     BasicText("版本", style = TextStyle(color = theme.contentColor, fontSize = 16.sp, fontWeight = FontWeight.Medium))
-                    BasicText("1.0.8", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
+                    BasicText("1.0.9", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
                 }
                 Spacer(Modifier.height(16.dp))
                 Box(
@@ -383,28 +423,8 @@ fun SettingsScreen(
                             if (!checkingUpdate) {
                                 updateHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 checkingUpdate = true
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) { UpdateChecker.fetchLatest() }
-                                    checkingUpdate = false
-                                    val current = try {
-                                        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.8"
-                                    } catch (_: Throwable) { "1.0.8" }
-                                    result.onSuccess { info ->
-                                        if (UpdateChecker.isNewer(info.version, current)) {
-                                            updateDialog = UpdateDialog(
-                                                title = "发现新版本 ${info.version}",
-                                                message = info.body.ifBlank { "有新版本可用" }.take(500),
-                                                url = info.htmlUrl
-                                            )
-                                        } else {
-                                            updateDialog = UpdateDialog("检查更新", "当前已是最新版本 $current", null)
-                                        }
-                                        updateHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    }.onFailure {
-                                        updateDialog = UpdateDialog("检查更新", "检查失败，请检查网络后重试", null)
-                                        updateHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    }
-                                }
+                                updateCheckFailed = false
+                                updateCheckRequest++
                             }
                         },
                     verticalAlignment = Alignment.CenterVertically,
@@ -413,7 +433,7 @@ fun SettingsScreen(
                     Column(Modifier.weight(1f)) {
                         BasicText("检查更新", style = TextStyle(color = theme.contentColor, fontSize = 16.sp, fontWeight = FontWeight.Medium))
                         Spacer(Modifier.height(2.dp))
-                        BasicText("当前版本 1.0.8", style = TextStyle(color = theme.subColor, fontSize = 12.sp))
+                        BasicText("当前版本 1.0.9", style = TextStyle(color = theme.subColor, fontSize = 12.sp))
                     }
                     BasicText(if (checkingUpdate) "检查中…" else "检查", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
                 }
@@ -426,5 +446,6 @@ fun SettingsScreen(
 private data class UpdateDialog(
     val title: String,
     val message: String,
-    val url: String?
+    val url: String?,
+    val isError: Boolean = false
 )

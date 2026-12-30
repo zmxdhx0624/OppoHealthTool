@@ -50,6 +50,7 @@ fun UpdateAlertDialog(
     title: String,
     message: String,
     hasUpdate: Boolean,
+    isError: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
@@ -97,7 +98,11 @@ fun UpdateAlertDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     BasicText(
-                        if (hasUpdate) "↓" else "✓",
+                        when {
+                            hasUpdate -> "↓"
+                            isError -> "!"
+                            else -> "✓"
+                        },
                         style = TextStyle(
                             color = theme.accent,
                             fontSize = 26.sp,

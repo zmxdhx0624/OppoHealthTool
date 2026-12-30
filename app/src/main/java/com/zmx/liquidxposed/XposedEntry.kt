@@ -58,9 +58,23 @@ class XposedEntry : XposedModule() {
                 SleepWakeHook.install(
                     module = this,
                     cl = param.classLoader,
-                    isEnabled = { getRemotePreferences("liquidxposed").getBoolean("feature_wake_enabled", true) },
-                    isSleepModeEnabled = { getRemotePreferences("liquidxposed").getBoolean("feature_sleep_mode_alarm", false) },
-                    getMinutes = { getRemotePreferences("liquidxposed").getInt("feature_wake_minutes", 450) }
+                    isEnabled = {
+                        val p = getRemotePreferences("liquidxposed")
+                        p.getBoolean("feature_wake_enabled", true) && p.getInt("feature_wake_scheme", 0) == 0
+                    },
+                    isSleepModeEnabled = {
+                        val p = getRemotePreferences("liquidxposed")
+                        p.getBoolean("feature_wake_enabled", true) && p.getInt("feature_wake_scheme", 0) == 1
+                    },
+                    getMinutes = { getRemotePreferences("liquidxposed").getInt("feature_wake_minutes", 450) },
+                    isSnoreEnabled = {
+                        val p = getRemotePreferences("liquidxposed")
+                        p.getBoolean("feature_snore_enabled", false) && p.getInt("feature_snore_scheme", 0) == 0
+                    },
+                    isSnoreSleepModeEnabled = {
+                        val p = getRemotePreferences("liquidxposed")
+                        p.getBoolean("feature_snore_enabled", false) && p.getInt("feature_snore_scheme", 0) == 1
+                    }
                 ) { msg ->
                     log(Log.INFO, TAG, msg)
                 }

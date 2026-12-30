@@ -34,6 +34,10 @@ internal object SleepWakeHook {
     private const val KEY_SM_HANDLED = "sleep_mode_handled"
     private const val KEY_SM_TARGET_AT = "sleep_mode_target_at"
     private const val KEY_SM_START_AT = "sleep_mode_start_at"
+    private const val KEY_SNORE_HANDLED = "snore_session_handled"
+    private const val KEY_SNORE_START_AT = "snore_last_start_at"
+    private const val KEY_SNORE_SM_HANDLED = "snore_sm_handled"
+    private const val KEY_SNORE_SM_START_AT = "snore_sm_start_at"
     private const val LEAD_MS = 10 * 60 * 1000L // 睡眠状态检测确认延迟约 10 分钟
     private const val ALARM_LABEL = "睡眠唤醒"
     private const val SLEEP_MODE_ALARM_LABEL = "睡眠唤醒"
@@ -50,11 +54,16 @@ internal object SleepWakeHook {
     @Volatile private var wakeEnabled = true
     @Volatile private var sleepModeAlarm = false
     @Volatile private var wakeMinutes = 450
+    @Volatile private var snoreEnabled = false
+    @Volatile private var snoreSleepMode = false
     @Volatile private var configStarted = false
+    private var targetClassLoader: ClassLoader? = null
     private var logFn: (String) -> Unit = {}
     private var initialEnabled: () -> Boolean = { true }
     private var initialSleepModeEnabled: () -> Boolean = { false }
     private var initialMinutes: () -> Int = { 450 }
+    private var initialSnoreEnabled: () -> Boolean = { false }
+    private var initialSnoreSleepMode: () -> Boolean = { false }
     private val lock = Any()
 
     private fun log(msg: String) {
@@ -67,12 +76,17 @@ internal object SleepWakeHook {
         isEnabled: () -> Boolean,
         isSleepModeEnabled: () -> Boolean,
         getMinutes: () -> Int,
+        isSnoreEnabled: () -> Boolean = { false },
+        isSnoreSleepModeEnabled: () -> Boolean = { false },
         log: (String) -> Unit
     ) {
         logFn = log
         initialEnabled = isEnabled
         initialSleepModeEnabled = isSleepModeEnabled
         initialMinutes = getMinutes
+        initialSnoreEnabled = isSnoreEnabled
+        initialSnoreSleepMode = isSnoreSleepModeEnabled
+        targetClassLoader = cl
 
         // 定时唤醒：OPPO 健康自身的手表睡眠状态广播接收器
         try {
@@ -145,6 +159,8 @@ internal object SleepWakeHook {
             wakeEnabled = try { initialEnabled() } catch (_: Throwable) { true }
             sleepModeAlarm = try { initialSleepModeEnabled() } catch (_: Throwable) { false }
             wakeMinutes = try { initialMinutes() } catch (_: Throwable) { 450 }
+            snoreEnabled = try { initialSnoreEnabled() } catch (_: Throwable) { false }
+            snoreSleepMode = try { initialSnoreSleepMode() } catch (_: Throwable) { false }
 
             try {
                 val receiver = object : BroadcastReceiver() {
@@ -163,10 +179,19 @@ internal object SleepWakeHook {
                             wakeMinutes = intent.getIntExtra(ModuleState.EXTRA_WAKE_MINUTES, 450)
                             changed = true
                         }
+                        if (intent.hasExtra(ModuleState.EXTRA_SNORE_ENABLED)) {
+                            snoreEnabled = intent.getBooleanExtra(ModuleState.EXTRA_SNORE_ENABLED, false)
+                            changed = true
+                        }
+                        if (intent.hasExtra(ModuleState.EXTRA_SNORE_SLEEP_MODE)) {
+                            snoreSleepMode = intent.getBooleanExtra(ModuleState.EXTRA_SNORE_SLEEP_MODE, false)
+                            changed = true
+                        }
                         if (changed) {
                             log(
                                 "timed alarm config updated: wake=$wakeEnabled, " +
-                                    "sleepMode=$sleepModeAlarm, duration=${wakeMinutes}min"
+                                    "sleepMode=$sleepModeAlarm, duration=${wakeMinutes}min, " +
+                                    "snore=$snoreEnabled, snoreSleepMode=$snoreSleepMode"
                             )
                         }
                     }
@@ -188,48 +213,64 @@ internal object SleepWakeHook {
                     if (sticky.hasExtra(ModuleState.EXTRA_WAKE_MINUTES)) {
                         wakeMinutes = sticky.getIntExtra(ModuleState.EXTRA_WAKE_MINUTES, wakeMinutes)
                     }
+                    if (sticky.hasExtra(ModuleState.EXTRA_SNORE_ENABLED)) {
+                        snoreEnabled = sticky.getBooleanExtra(ModuleState.EXTRA_SNORE_ENABLED, snoreEnabled)
+                    }
+                    if (sticky.hasExtra(ModuleState.EXTRA_SNORE_SLEEP_MODE)) {
+                        snoreSleepMode = sticky.getBooleanExtra(ModuleState.EXTRA_SNORE_SLEEP_MODE, snoreSleepMode)
+                    }
                 }
             } catch (t: Throwable) {
                 log("timed alarm state receiver register failed: $t")
             }
 
             configStarted = true
-            log("timed alarm hook ready: wake=$wakeEnabled, sleepMode=$sleepModeAlarm, duration=${wakeMinutes}min")
+            log(
+                "sleep hook ready: wake=$wakeEnabled, sleepMode=$sleepModeAlarm, " +
+                    "duration=${wakeMinutes}min, snore=$snoreEnabled, snoreSleepMode=$snoreSleepMode"
+            )
         }
     }
 
-    /** 定时唤醒：OPPO 健康 WatchSleepState 收到「设备入睡」广播 */
+    /** 定时唤醒 / 自动检测鼾声：OPPO 健康 WatchSleepState 收到「设备入睡」广播 */
     private fun onFallAsleep(context: Context) {
         ensureConfig(context)
         val ctx = appContext ?: context
         val sp = prefs ?: return
         synchronized(lock) {
             val now = System.currentTimeMillis()
-            log("OPPO Health reported fall asleep (wakeEnabled=$wakeEnabled, sleepMode=$sleepModeAlarm, duration=${wakeMinutes}min)")
+            log(
+                "OPPO Health reported fall asleep (wakeEnabled=$wakeEnabled, " +
+                    "sleepMode=$sleepModeAlarm, duration=${wakeMinutes}min, " +
+                    "snoreEnabled=$snoreEnabled, snoreSleepMode=$snoreSleepMode)"
+            )
             if (!wakeEnabled || sleepModeAlarm) {
                 log("wake alarm skipped: wake feature disabled or sleep mode alarm active")
-                return
+            } else {
+                val lastTargetAt = sp.getLong(KEY_LAST_TARGET_AT, 0L)
+                val lastSleepAt = sp.getLong(KEY_LAST_SLEEP_AT, 0L)
+                if (sp.getBoolean(KEY_HANDLED, false) && now < lastTargetAt && now - lastSleepAt < 12 * 3600_000L) {
+                    log("wake alarm skipped: same sleep session already handled, target=${fmtDateTime(lastTargetAt)}")
+                } else {
+                    val estSleepMs = now - LEAD_MS
+                    val durationMin = wakeMinutes.coerceIn(1, 24 * 60)
+                    val targetMs = estSleepMs + durationMin * 60_000L
+                    if (targetMs <= now) {
+                        log("wake alarm skipped: target already passed ${fmtDateTime(targetMs)}")
+                    } else {
+                        createAndRecord(ctx, sp, targetMs, durationMin, KEY_HANDLED, KEY_LAST_TARGET_AT, KEY_LAST_SLEEP_AT, ALARM_LABEL, estSleepMs)
+                    }
+                }
             }
-
-            val lastTargetAt = sp.getLong(KEY_LAST_TARGET_AT, 0L)
-            val lastSleepAt = sp.getLong(KEY_LAST_SLEEP_AT, 0L)
-            if (sp.getBoolean(KEY_HANDLED, false) && now < lastTargetAt && now - lastSleepAt < 12 * 3600_000L) {
-                log("wake alarm skipped: same sleep session already handled, target=${fmtDateTime(lastTargetAt)}")
-                return
+            if (snoreEnabled && !snoreSleepMode) {
+                startSnoreSession(ctx, sp, now, KEY_SNORE_HANDLED, KEY_SNORE_START_AT, "sleep_state")
+            } else {
+                log("snore monitor skipped: sleep-state snore scheme disabled")
             }
-
-            val estSleepMs = now - LEAD_MS
-            val durationMin = wakeMinutes.coerceIn(1, 24 * 60)
-            val targetMs = estSleepMs + durationMin * 60_000L
-            if (targetMs <= now) {
-                log("wake alarm skipped: target already passed ${fmtDateTime(targetMs)}")
-                return
-            }
-            createAndRecord(ctx, sp, targetMs, durationMin, KEY_HANDLED, KEY_LAST_TARGET_AT, KEY_LAST_SLEEP_AT, ALARM_LABEL, estSleepMs)
         }
     }
 
-    /** 定时睡眠闹钟：OPPO 健康 SleepModeManager 处理手表睡眠模式消息 */
+    /** 定时睡眠闹钟 / 自动检测鼾声方案2：OPPO 健康 SleepModeManager 处理手表睡眠模式消息 */
     private fun onSleepModeChanged(context: Context, startNow: Boolean) {
         ensureConfig(context)
         val ctx = appContext ?: context
@@ -237,27 +278,95 @@ internal object SleepWakeHook {
         synchronized(lock) {
             val now = System.currentTimeMillis()
             if (!startNow) {
-                sp.edit().putBoolean(KEY_SM_HANDLED, false).commit()
+                sp.edit()
+                    .putBoolean(KEY_SM_HANDLED, false)
+                    .putBoolean(KEY_SNORE_SM_HANDLED, false)
+                    .commit()
                 log("OPPO Health sleep mode exited")
                 return
             }
-            log("OPPO Health sleep mode entered (sleepModeAlarm=$sleepModeAlarm, wakeEnabled=$wakeEnabled, duration=${wakeMinutes}min)")
+            log(
+                "OPPO Health sleep mode entered (sleepModeAlarm=$sleepModeAlarm, " +
+                    "wakeEnabled=$wakeEnabled, duration=${wakeMinutes}min, " +
+                    "snoreSleepMode=$snoreSleepMode)"
+            )
             if (!sleepModeAlarm) {
                 log("sleep mode alarm skipped: feature disabled")
-                return
+            } else {
+                val lastTargetAt = sp.getLong(KEY_SM_TARGET_AT, 0L)
+                val lastStartAt = sp.getLong(KEY_SM_START_AT, 0L)
+                if (sp.getBoolean(KEY_SM_HANDLED, false) && now < lastTargetAt && now - lastStartAt < 12 * 3600_000L) {
+                    log("sleep mode alarm skipped: same sleep mode session already handled, target=${fmtDateTime(lastTargetAt)}")
+                } else {
+                    val durationMin = wakeMinutes.coerceIn(1, 24 * 60)
+                    val targetMs = now + durationMin * 60_000L
+                    createAndRecord(ctx, sp, targetMs, durationMin, KEY_SM_HANDLED, KEY_SM_TARGET_AT, KEY_SM_START_AT, SLEEP_MODE_ALARM_LABEL, now)
+                }
             }
-
-            val lastTargetAt = sp.getLong(KEY_SM_TARGET_AT, 0L)
-            val lastStartAt = sp.getLong(KEY_SM_START_AT, 0L)
-            if (sp.getBoolean(KEY_SM_HANDLED, false) && now < lastTargetAt && now - lastStartAt < 12 * 3600_000L) {
-                log("sleep mode alarm skipped: same sleep mode session already handled, target=${fmtDateTime(lastTargetAt)}")
-                return
+            if (snoreSleepMode) {
+                startSnoreSession(ctx, sp, now, KEY_SNORE_SM_HANDLED, KEY_SNORE_SM_START_AT, "sleep_mode")
+            } else {
+                log("snore monitor skipped: sleep-mode snore scheme disabled")
             }
-
-            val durationMin = wakeMinutes.coerceIn(1, 24 * 60)
-            val targetMs = now + durationMin * 60_000L
-            createAndRecord(ctx, sp, targetMs, durationMin, KEY_SM_HANDLED, KEY_SM_TARGET_AT, KEY_SM_START_AT, SLEEP_MODE_ALARM_LABEL, now)
         }
+    }
+
+    private fun startSnoreSession(
+        context: Context,
+        sp: SharedPreferences,
+        now: Long,
+        keyHandled: String,
+        keyStartAt: String,
+        label: String
+    ) {
+        val lastStartAt = sp.getLong(keyStartAt, 0L)
+        if (sp.getBoolean(keyHandled, false) && now - lastStartAt < 12 * 3600_000L) {
+            log("snore monitor skipped: same session already handled, started=${fmtDateTime(lastStartAt)}")
+            return
+        }
+        if (startSnoreRecording(context)) {
+            sp.edit()
+                .putBoolean(keyHandled, true)
+                .putLong(keyStartAt, now)
+                .commit()
+            log("snore monitor auto-started [$label]")
+        } else {
+            log("snore monitor auto-start failed [$label]")
+        }
+    }
+
+    /** 调起 OPPO 健康自身的手机监测鼾声（等价于在鼾声页面点击开启监测） */
+    private fun startSnoreRecording(context: Context): Boolean {
+        val cl = targetClassLoader
+        if (cl != null) {
+            try {
+                val helper = Class.forName("n20.c", false, cl)
+                val start = helper.getDeclaredMethod(
+                    "b",
+                    Boolean::class.javaPrimitiveType,
+                    Boolean::class.javaPrimitiveType
+                )
+                start.isAccessible = true
+                start.invoke(null, true, true)
+                log("snore recording requested via OPPO helper (n20.c.b)")
+                return true
+            } catch (t: Throwable) {
+                log("snore helper unavailable: $t")
+            }
+        }
+        try {
+            val intent = Intent()
+                .setClassName(context.packageName, "com.heytap.health.sleep.audio.service.AudioRecordService2")
+                .putExtra("AUDIO_RECORD_KEY", 0)
+                .putExtra("KEY_START_ALARM", true)
+                .putExtra("KEY_FROM_WEB_VIEW", true)
+            context.startService(intent)
+            log("snore recording requested via AudioRecordService2 intent")
+            return true
+        } catch (t: Throwable) {
+            log("snore service start failed: $t")
+        }
+        return false
     }
 
     private fun createAndRecord(
@@ -295,7 +404,10 @@ internal object SleepWakeHook {
         ensureConfig(context)
         val sp = prefs ?: return
         synchronized(lock) {
-            sp.edit().putBoolean(KEY_HANDLED, false).commit()
+            sp.edit()
+                .putBoolean(KEY_HANDLED, false)
+                .putBoolean(KEY_SNORE_HANDLED, false)
+                .commit()
             log("OPPO Health reported sleep wakeup")
         }
     }
