@@ -48,7 +48,7 @@ internal object ClockAlarmHook {
                     val extras = chain.getArg(2) as? Bundle
                     val hour = extras?.getInt(ClockAlarmBridge.KEY_HOUR, 7) ?: 7
                     val minute = extras?.getInt(ClockAlarmBridge.KEY_MINUTE, 0) ?: 0
-                    val label = extras?.getString(ClockAlarmBridge.KEY_LABEL) ?: "OppoHealthTool 定时唤醒"
+                    val label = extras?.getString(ClockAlarmBridge.KEY_LABEL) ?: "睡眠唤醒"
                     return@intercept try {
                         val alarmId = createAlarm(ctx, cl, hour, minute, label)
                         log("wake alarm created by provider call: id=$alarmId time=${String.format(Locale.CHINA, "%02d:%02d", hour, minute)}")

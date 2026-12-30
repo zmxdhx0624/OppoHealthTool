@@ -35,8 +35,8 @@ internal object SleepWakeHook {
     private const val KEY_SM_TARGET_AT = "sleep_mode_target_at"
     private const val KEY_SM_START_AT = "sleep_mode_start_at"
     private const val LEAD_MS = 10 * 60 * 1000L // 睡眠状态检测确认延迟约 10 分钟
-    private const val ALARM_LABEL = "OppoHealthTool 定时唤醒"
-    private const val SLEEP_MODE_ALARM_LABEL = "OppoHealthTool 定时唤醒方案2"
+    private const val ALARM_LABEL = "睡眠唤醒"
+    private const val SLEEP_MODE_ALARM_LABEL = "睡眠唤醒"
 
     private const val WATCH_SLEEP_RECEIVER =
         "com.heytap.health.base.oplus.power.WatchSleepState\$createBroadcastReceiver\$1"

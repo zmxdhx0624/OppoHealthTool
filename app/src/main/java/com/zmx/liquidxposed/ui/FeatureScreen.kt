@@ -2,12 +2,15 @@ package com.zmx.liquidxposed.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,11 +19,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -248,11 +254,12 @@ private fun IosTimePicker(
     val visibleRows = 5
     val pickerHeight = itemHeight * visibleRows
     val selectionColor = if (isLight) Color(0x0F000000) else Color(0x1FFFFFFF)
+    val selectionShape = RoundedCornerShape(14.dp)
 
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
             Modifier
-                .width(252.dp)
+                .width(292.dp)
                 .height(pickerHeight),
             contentAlignment = Alignment.Center
         ) {
@@ -261,7 +268,7 @@ private fun IosTimePicker(
                 Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(selectionShape)
                     .background(selectionColor)
             )
             Row(
@@ -279,7 +286,7 @@ private fun IosTimePicker(
                     contentColor = contentColor,
                     onSelected = onHourSelected
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(10.dp))
                 WheelColumn(
                     modifier = Modifier.weight(1f),
                     values = minuteValues,
@@ -326,12 +333,34 @@ private fun WheelColumn(
             }
     }
 
-    Row(
+    // 松手后带惯性滑行，可连续滚过多项，再平顺吸附到选中项
+    val flingBehavior = PagerDefaults.flingBehavior(
+        state = state,
+        pagerSnapDistance = PagerSnapDistance.atMost(values.size),
+        decayAnimationSpec = remember {
+            exponentialDecay<Float>(frictionMultiplier = 0.55f)
+        },
+        snapAnimationSpec = spring(
+            dampingRatio = 0.86f,
+            stiffness = 260f,
+            visibilityThreshold = 0.5f
+        ),
+        snapPositionalThreshold = 0.35f
+    )
+
+    Box(
         modifier = modifier.height(pagerHeight),
-        verticalAlignment = Alignment.CenterVertically
+        contentAlignment = Alignment.Center
     ) {
-        VerticalPager(
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            VerticalPager(
             state = state,
+            flingBehavior = flingBehavior,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxSize()
@@ -378,14 +407,15 @@ private fun WheelColumn(
                 )
             }
         }
-        BasicText(
-            unit,
-            modifier = Modifier.width(36.dp),
-            style = TextStyle(
-                color = contentColor.copy(alpha = 0.62f),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
+            BasicText(
+                unit,
+                modifier = Modifier.width(36.dp),
+                style = TextStyle(
+                    color = contentColor.copy(alpha = 0.62f),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
             )
-        )
+        }
     }
 }
