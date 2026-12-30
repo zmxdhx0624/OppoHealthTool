@@ -344,7 +344,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     BasicText("版本", style = TextStyle(color = theme.contentColor, fontSize = 16.sp, fontWeight = FontWeight.Medium))
-                    BasicText("1.0.5", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
+                    BasicText("1.0.6", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
                 }
                 Spacer(Modifier.height(16.dp))
                 Box(
@@ -368,8 +368,8 @@ fun SettingsScreen(
                                     val result = withContext(Dispatchers.IO) { UpdateChecker.fetchLatest() }
                                     checkingUpdate = false
                                     val current = try {
-                                        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.5"
-                                    } catch (_: Throwable) { "1.0.5" }
+                                        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.6"
+                                    } catch (_: Throwable) { "1.0.6" }
                                     result.onSuccess { info ->
                                         if (UpdateChecker.isNewer(info.version, current)) {
                                             updateDialog = UpdateDialog(
@@ -394,7 +394,7 @@ fun SettingsScreen(
                     Column(Modifier.weight(1f)) {
                         BasicText("检查更新", style = TextStyle(color = theme.contentColor, fontSize = 16.sp, fontWeight = FontWeight.Medium))
                         Spacer(Modifier.height(2.dp))
-                        BasicText("当前版本 1.0.5", style = TextStyle(color = theme.subColor, fontSize = 12.sp))
+                        BasicText("当前版本 1.0.6", style = TextStyle(color = theme.subColor, fontSize = 12.sp))
                     }
                     BasicText(if (checkingUpdate) "检查中…" else "检查", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
                 }
