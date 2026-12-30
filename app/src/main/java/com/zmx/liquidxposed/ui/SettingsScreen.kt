@@ -1,6 +1,9 @@
 package com.zmx.liquidxposed.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +16,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -71,6 +76,45 @@ fun SettingsScreen(
                     contentColor = theme.contentColor,
                     subColor = theme.subColor
                 )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        val uriHandler = LocalUriHandler.current
+        GlassCard(theme) {
+            Column {
+                BasicText("关于", style = TextStyle(color = theme.subColor, fontSize = 12.sp, fontWeight = FontWeight.Medium))
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { uriHandler.openUri("https://github.com/zmxdhx0624/OppoHealthTool") },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        BasicText("GitHub 源码", style = TextStyle(color = theme.contentColor, fontSize = 16.sp, fontWeight = FontWeight.Medium))
+                        Spacer(Modifier.height(2.dp))
+                        BasicText("github.com/zmxdhx0624/OppoHealthTool", style = TextStyle(color = theme.subColor, fontSize = 12.sp))
+                    }
+                    BasicText("↗", style = TextStyle(color = theme.subColor, fontSize = 18.sp))
+                }
+                Spacer(Modifier.height(16.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(if (theme.isLight) Color(0x1F000000) else Color(0x1FFFFFFF))
+                )
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    BasicText("版本", style = TextStyle(color = theme.contentColor, fontSize = 16.sp, fontWeight = FontWeight.Medium))
+                    BasicText("1.0.3", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
+                }
             }
         }
     }
