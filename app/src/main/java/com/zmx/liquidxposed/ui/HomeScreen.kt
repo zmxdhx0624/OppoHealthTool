@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -58,7 +59,7 @@ fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 BasicText("模块信息", style = TextStyle(color = theme.subColor, fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 InfoRow("框架 API", "102", theme.contentColor, theme.subColor)
-                InfoRow("模块版本", "1.0.4", theme.contentColor, theme.subColor)
+                InfoRow("模块版本", "1.0.5", theme.contentColor, theme.subColor)
                 InfoRow("作用域", "OPPO 健康 / ColorOS 时钟", theme.contentColor, theme.subColor)
                 InfoRow("热重载", "支持", theme.contentColor, theme.subColor)
             }
@@ -71,13 +72,45 @@ fun HomeScreen(
 @Composable
 private fun WorkingCard(theme: GlassTheme, activated: Boolean) {
     val shape = RoundedCornerShape(26.dp)
+    val accent = theme.accent
+    val light = theme.isLight
     val gradientColors = if (activated) {
-        listOf(Color(0xFF1B3823), Color(0xFF2B5E37))
+        if (light) {
+            listOf(
+                lerpColor(accent, Color.White, 0.84f),
+                lerpColor(accent, Color.White, 0.64f)
+            )
+        } else {
+            listOf(
+                lerpColor(accent, Color.Black, 0.58f),
+                lerpColor(accent, Color.Black, 0.26f)
+            )
+        }
     } else {
-        listOf(Color(0xFF2C2C2E), Color(0xFF3A3A3C))
+        if (light) {
+            listOf(Color(0xFFF3F3F8), Color(0xFFE5E5EE))
+        } else {
+            listOf(Color(0xFF2C2C2E), Color(0xFF3A3A3C))
+        }
     }
-    val statusColor = if (activated) Color(0xFF3BD672) else Color(0xFFFF9F0A)
-    val badgeTextColor = if (activated) Color(0xFF0B2A14) else Color(0xFF2B1A00)
+    val statusColor = when {
+        activated && light -> accent
+        activated -> lerpColor(accent, Color.White, 0.38f)
+        light -> Color(0xFFFF9F0A)
+        else -> Color(0xFFFFB340)
+    }
+    val titleColor = when {
+        activated && light -> lerpColor(accent, Color.Black, 0.55f)
+        activated -> Color.White
+        light -> Color(0xFF1C1C1E)
+        else -> Color.White
+    }
+    val subtitleColor = titleColor.copy(alpha = 0.68f)
+    val badgeTextColor = when {
+        activated && light -> Color.White
+        activated -> lerpColor(accent, Color.Black, 0.68f)
+        else -> Color(0xFF2B1A00)
+    }
     Box(
         Modifier
             .fillMaxWidth()
@@ -102,13 +135,13 @@ private fun WorkingCard(theme: GlassTheme, activated: Boolean) {
         Column(Modifier.align(Alignment.BottomStart)) {
             BasicText(
                 if (activated) "工作中" else "未激活",
-                style = TextStyle(color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                style = TextStyle(color = titleColor, fontSize = 38.sp, fontWeight = FontWeight.Bold)
             )
             Spacer(Modifier.height(4.dp))
             BasicText(
-                if (activated) "版本：1.0.4 · API 102"
+                if (activated) "版本：1.0.5 · API 102"
                 else "请在 LSPosed 管理器中勾选启用本模块",
-                style = TextStyle(color = Color(0xB3FFFFFF), fontSize = 13.sp)
+                style = TextStyle(color = subtitleColor, fontSize = 13.sp)
             )
         }
 
