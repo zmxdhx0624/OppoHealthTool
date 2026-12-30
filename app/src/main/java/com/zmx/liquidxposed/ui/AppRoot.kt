@@ -5,6 +5,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.RectangleShape
@@ -58,7 +60,7 @@ fun AppRoot() {
     val prefs = remember { AppPrefs.get(context) }
 
     var verboseLog by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_VERBOSE_LOG, false)) }
-    var demoHook by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_DEMO_HOOK, true)) }
+    var demoHook by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_DEMO_HOOK, false)) }
     var wristTemp by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_WRIST_TEMP, true)) }
     var wakeEnabled by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_WAKE_ENABLED, true)) }
     var sleepModeAlarm by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_SLEEP_MODE_ALARM, false)) }
@@ -66,19 +68,32 @@ fun AppRoot() {
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val activated by ModuleActivation.activated.collectAsState()
 
-    // 外观全部使用固定默认值：自动取色（Monet）、深色 OLED 纯黑、渐进式模糊、悬浮底栏与文字、首页状态卡
-    val isLight = !isSystemInDarkTheme()
+    var themeMode by remember { mutableStateOf(prefs.getInt(AppPrefs.KEY_THEME_MODE, 0)) }
+    val systemDark = isSystemInDarkTheme()
+    val targetLight = when (themeMode) {
+        1 -> true
+        2 -> false
+        else -> !systemDark
+    }
+    val lightProgress by animateFloatAsState(
+        targetValue = if (targetLight) 1f else 0f,
+        animationSpec = tween(480, easing = FastOutSlowInEasing),
+        label = "themeProgress"
+    )
+    val isLight = lightProgress >= 0.5f
     val accent = AccentPalette.MONET
-    val contentColor = if (isLight) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
-    val subColor = if (isLight) Color(0xFF3A3A3C) else Color(0xFFAEAEB2)
-    val backgroundColor = if (isLight) Color(0xFFFFFFFF) else Color(0xFF000000)
+    val contentColor = lerp(Color(0xFFF2F2F7), Color(0xFF1C1C1E), lightProgress)
+    val subColor = lerp(Color(0xFFAEAEB2), Color(0xFF3A3A3C), lightProgress)
+    val backgroundColor = lerp(Color(0xFF000000), Color(0xFFFFFFFF), lightProgress)
+    val surfaceColor = lerp(Color(0xFF242424), Color(0xFFFFFFFF), lightProgress)
     val theme = GlassTheme(
         isLight = isLight,
         contentColor = contentColor,
         subColor = subColor,
         accent = accent,
-        surfaceColor = if (isLight) Color(0xFFFFFFFF) else Color(0xFF242424),
-        cornerRadius = 26.dp
+        surfaceColor = surfaceColor,
+        cornerRadius = 26.dp,
+        lightProgress = lightProgress
     )
 
     fun persist(key: String, value: Any) {
@@ -201,8 +216,10 @@ fun AppRoot() {
                         theme = theme,
                         verboseLog = verboseLog,
                         demoHook = demoHook,
+                        themeMode = themeMode,
                         onVerboseLog = { v -> verboseLog = v; persist(AppPrefs.KEY_VERBOSE_LOG, v) },
-                        onDemoHook = { v -> demoHook = v; persist(AppPrefs.KEY_DEMO_HOOK, v) }
+                        onDemoHook = { v -> demoHook = v; persist(AppPrefs.KEY_DEMO_HOOK, v) },
+                        onThemeMode = { v -> themeMode = v; persist(AppPrefs.KEY_THEME_MODE, v) }
                     )
                 }
             }
@@ -244,19 +261,20 @@ fun AppRoot() {
                 backdrop = barBackdrop,
                 tabsCount = 3,
                 isLightTheme = isLight,
+                lightProgress = lightProgress,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                LiquidBottomTab({ selected = 0 }) {
+                LiquidBottomTab({ selected = 0 }, isSelected = selected == 0) {
                     val c = if (selected == 0) accent else contentColor
                     TabGlyph(TabKind.HOME, c)
                     BasicText("首页", style = TextStyle(color = c, fontSize = 12.sp))
                 }
-                LiquidBottomTab({ selected = 1 }) {
+                LiquidBottomTab({ selected = 1 }, isSelected = selected == 1) {
                     val c = if (selected == 1) accent else contentColor
                     TabGlyph(TabKind.FEATURE, c)
                     BasicText("功能", style = TextStyle(color = c, fontSize = 12.sp))
                 }
-                LiquidBottomTab({ selected = 2 }) {
+                LiquidBottomTab({ selected = 2 }, isSelected = selected == 2) {
                     val c = if (selected == 2) accent else contentColor
                     TabGlyph(TabKind.SETTINGS, c)
                     BasicText("设置", style = TextStyle(color = c, fontSize = 12.sp))

@@ -19,4 +19,5 @@ data class GlassTheme(
     val accent: Color,
     val surfaceColor: Color,
     val cornerRadius: Dp = 26.dp,
+    val lightProgress: Float = if (isLight) 1f else 0f
 )

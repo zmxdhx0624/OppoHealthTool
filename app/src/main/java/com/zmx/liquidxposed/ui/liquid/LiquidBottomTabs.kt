@@ -23,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -70,11 +73,12 @@ fun LiquidBottomTabs(
     tabsCount: Int,
     modifier: Modifier = Modifier,
     isLightTheme: Boolean = !isSystemInDarkTheme(),
+    lightProgress: Float = if (isLightTheme) 1f else 0f,
     content: @Composable RowScope.() -> Unit
 ) {
-    val containerColor =
-        if (isLightTheme) Color.Black.copy(0.045f)
-        else Color.White.copy(0.04f)
+    val light = lightProgress.coerceIn(0f, 1f)
+    val containerColor = lerpColor(Color.White.copy(0.04f), Color.Black.copy(0.045f), light)
+    val darkDockColor = Color(0xFF242424).copy(0.72f)
 
     BoxWithConstraints(
         modifier,
@@ -100,6 +104,8 @@ fun LiquidBottomTabs(
         var currentIndex by remember(selectedTabIndex) {
             mutableIntStateOf(selectedTabIndex())
         }
+        val isDragging = remember { mutableStateOf(false) }
+        val latestOnTabSelected by rememberUpdatedState(onTabSelected)
         val dampedDragAnimation = remember(animationScope) {
             DampedDragAnimation(
                 animationScope = animationScope,
@@ -108,11 +114,17 @@ fun LiquidBottomTabs(
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
                 pressedScale = 78f / 56f,
-                onDragStarted = {},
+                onDragStarted = {
+                    isDragging.value = true
+                },
                 onDragStopped = {
+                    isDragging.value = false
                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
-                    currentIndex = targetIndex
-                    animateToValue(targetIndex.toFloat())
+                    if (currentIndex != targetIndex) {
+                        currentIndex = targetIndex
+                    } else {
+                        animateToValue(targetIndex.toFloat())
+                    }
                     animationScope.launch {
                         offsetAnimation.animateTo(
                             0f,
@@ -125,6 +137,12 @@ fun LiquidBottomTabs(
                         (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
                             .fastCoerceIn(0f, (tabsCount - 1).toFloat())
                     )
+                    // 实时拖动：水滴滑到哪个标签就立即切换页面并触发震动
+                    val nearest = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    if (nearest != currentIndex) {
+                        currentIndex = nearest
+                        latestOnTabSelected(nearest)
+                    }
                     animationScope.launch {
                         offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }
@@ -141,8 +159,10 @@ fun LiquidBottomTabs(
             snapshotFlow { currentIndex }
                 .drop(1)
                 .collectLatest { index ->
-                    dampedDragAnimation.animateToValue(index.toFloat())
-                    onTabSelected(index)
+                    if (!isDragging.value) {
+                        dampedDragAnimation.animateToValue(index.toFloat())
+                    }
+                    latestOnTabSelected(index)
                 }
         }
 
@@ -167,6 +187,7 @@ fun LiquidBottomTabs(
                         }
 
                         // 按下即开始：胶囊直接移动到手指位置并按下，无需长按等待
+                        isDragging.value = true
                         dampedDragAnimation.startDragAt(indexAt(start.x))
 
                         while (true) {
@@ -212,11 +233,11 @@ fun LiquidBottomTabs(
                             )
                         },
                         shadow = {
-                            if (isLightTheme) {
+                            if (light > 0.01f) {
                                 Shadow.Default.copy(
                                     radius = 16f.dp,
                                     offset = DpOffset(0f.dp, 6f.dp),
-                                    alpha = 0.16f
+                                    alpha = 0.16f * light
                                 )
                             } else null
                         },
@@ -226,7 +247,7 @@ fun LiquidBottomTabs(
                         onDrawSurface = {
                             val corner = CornerRadius(size.height / 2f)
                             drawRoundRect(
-                                color = if (isLightTheme) containerColor else Color(0xFF242424).copy(0.72f),
+                                color = lerpColor(darkDockColor, containerColor, light),
                                 cornerRadius = corner
                             )
                         }
@@ -270,28 +291,23 @@ fun LiquidBottomTabs(
                         onDrawSurface = {
                             val progress = dampedDragAnimation.pressProgress
                             val corner = CornerRadius(size.height / 2f)
-                            if (isLightTheme) {
-                                // 浅色白底：淡墨色液态玻璃表面 + 柔和深色描边，保证选中水滴清晰可见
-                                drawRoundRect(
-                                    color = Color(0xFF1C1C1E).copy(0.10f + 0.05f * progress),
-                                    cornerRadius = corner
-                                )
-                                drawRoundRect(
-                                    color = Color(0xFF1C1C1E).copy(0.38f + 0.12f * progress),
-                                    cornerRadius = corner,
-                                    style = Stroke(width = 1f.dp.toPx())
-                                )
-                            } else {
-                                drawRoundRect(
-                                    color = Color.Black.copy(0.22f + 0.08f * progress),
-                                    cornerRadius = corner
-                                )
-                                drawRoundRect(
-                                    color = Color.White.copy(0.55f + 0.15f * progress),
-                                    cornerRadius = corner,
-                                    style = Stroke(width = 1f.dp.toPx())
-                                )
-                            }
+                            drawRoundRect(
+                                color = lerpColor(
+                                    Color.Black.copy(0.22f + 0.08f * progress),
+                                    Color(0xFF1C1C1E).copy(0.10f + 0.05f * progress),
+                                    light
+                                ),
+                                cornerRadius = corner
+                            )
+                            drawRoundRect(
+                                color = lerpColor(
+                                    Color.White.copy(0.55f + 0.15f * progress),
+                                    Color(0xFF1C1C1E).copy(0.38f + 0.12f * progress),
+                                    light
+                                ),
+                                cornerRadius = corner,
+                                style = Stroke(width = 1f.dp.toPx())
+                            )
                         }
                     )
                     .height(56f.dp)
