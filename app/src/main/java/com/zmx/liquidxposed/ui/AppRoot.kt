@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +60,9 @@ fun AppRoot() {
     var verboseLog by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_VERBOSE_LOG, false)) }
     var demoHook by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_DEMO_HOOK, true)) }
     var wristTemp by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_WRIST_TEMP, true)) }
+    var wakeEnabled by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_WAKE_ENABLED, true)) }
+    var sleepModeAlarm by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_SLEEP_MODE_ALARM, false)) }
+    var wakeMinutes by remember { mutableStateOf(prefs.getInt(AppPrefs.KEY_WAKE_MINUTES, AppPrefs.DEFAULT_WAKE_MINUTES)) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val activated by ModuleActivation.activated.collectAsState()
 
@@ -85,9 +89,39 @@ fun AppRoot() {
                 is String -> putString(key, value)
             }
         }.commit()
-        if (key == AppPrefs.KEY_WRIST_TEMP && value is Boolean) {
-            ModuleState.broadcastWristTemp(context, value)
+        if (key == AppPrefs.KEY_WRIST_TEMP || key == AppPrefs.KEY_WAKE_ENABLED ||
+            key == AppPrefs.KEY_SLEEP_MODE_ALARM || key == AppPrefs.KEY_WAKE_MINUTES
+        ) {
+            ModuleState.broadcastState(
+                context,
+                wristTemp = prefs.getBoolean(AppPrefs.KEY_WRIST_TEMP, true),
+                wakeEnabled = prefs.getBoolean(AppPrefs.KEY_WAKE_ENABLED, true),
+                sleepModeAlarm = prefs.getBoolean(AppPrefs.KEY_SLEEP_MODE_ALARM, false),
+                wakeMinutes = prefs.getInt(AppPrefs.KEY_WAKE_MINUTES, AppPrefs.DEFAULT_WAKE_MINUTES)
+            )
         }
+    }
+
+    // 两个定时闹钟功能互斥：开启定时睡眠闹钟会关闭并禁用定时唤醒
+    fun setTimedAlarmModes(wake: Boolean, sleepMode: Boolean) {
+        wakeEnabled = wake
+        sleepModeAlarm = sleepMode
+        prefs.edit()
+            .putBoolean(AppPrefs.KEY_WAKE_ENABLED, wake)
+            .putBoolean(AppPrefs.KEY_SLEEP_MODE_ALARM, sleepMode)
+            .commit()
+        ModuleState.broadcastState(
+            context,
+            wristTemp = prefs.getBoolean(AppPrefs.KEY_WRIST_TEMP, true),
+            wakeEnabled = wake,
+            sleepModeAlarm = sleepMode,
+            wakeMinutes = prefs.getInt(AppPrefs.KEY_WAKE_MINUTES, AppPrefs.DEFAULT_WAKE_MINUTES)
+        )
+    }
+
+    // 进入界面时同步一次最新配置，确保目标进程拿到的是当前值
+    LaunchedEffect(Unit) {
+        ModuleState.broadcastState(context, wristTemp, wakeEnabled, sleepModeAlarm, wakeMinutes)
     }
 
     val backdrop = rememberLayerBackdrop()
@@ -150,7 +184,17 @@ fun AppRoot() {
                         backdrop = backdrop,
                         theme = theme,
                         wristTemp = wristTemp,
-                        onWristTemp = { v -> wristTemp = v; persist(AppPrefs.KEY_WRIST_TEMP, v) }
+                        onWristTemp = { v -> wristTemp = v; persist(AppPrefs.KEY_WRIST_TEMP, v) },
+                        wakeEnabled = wakeEnabled,
+                        sleepModeAlarm = sleepModeAlarm,
+                        wakeMinutes = wakeMinutes,
+                        onWakeEnabled = { v ->
+                            if (v) setTimedAlarmModes(wake = true, sleepMode = false) else setTimedAlarmModes(wake = false, sleepMode = false)
+                        },
+                        onSleepModeAlarm = { v ->
+                            if (v) setTimedAlarmModes(wake = false, sleepMode = true) else setTimedAlarmModes(wake = false, sleepMode = false)
+                        },
+                        onWakeMinutes = { v -> wakeMinutes = v; persist(AppPrefs.KEY_WAKE_MINUTES, v) }
                     )
                     else -> SettingsScreen(
                         backdrop = backdrop,
@@ -187,7 +231,7 @@ fun AppRoot() {
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 22.dp)
+                .padding(start = 16.dp, end = 16.dp, bottom = 30.dp)
         ) {
             LiquidBottomTabs(
                 selectedTabIndex = { selected },
@@ -203,16 +247,19 @@ fun AppRoot() {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 LiquidBottomTab({ selected = 0 }) {
-                    TabGlyph(TabKind.HOME, contentColor)
-                    BasicText("首页", style = TextStyle(color = contentColor, fontSize = 12.sp))
+                    val c = if (selected == 0) accent else contentColor
+                    TabGlyph(TabKind.HOME, c)
+                    BasicText("首页", style = TextStyle(color = c, fontSize = 12.sp))
                 }
                 LiquidBottomTab({ selected = 1 }) {
-                    TabGlyph(TabKind.FEATURE, contentColor)
-                    BasicText("功能", style = TextStyle(color = contentColor, fontSize = 12.sp))
+                    val c = if (selected == 1) accent else contentColor
+                    TabGlyph(TabKind.FEATURE, c)
+                    BasicText("功能", style = TextStyle(color = c, fontSize = 12.sp))
                 }
                 LiquidBottomTab({ selected = 2 }) {
-                    TabGlyph(TabKind.SETTINGS, contentColor)
-                    BasicText("设置", style = TextStyle(color = contentColor, fontSize = 12.sp))
+                    val c = if (selected == 2) accent else contentColor
+                    TabGlyph(TabKind.SETTINGS, c)
+                    BasicText("设置", style = TextStyle(color = c, fontSize = 12.sp))
                 }
             }
         }

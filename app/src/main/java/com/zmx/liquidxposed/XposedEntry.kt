@@ -15,6 +15,7 @@ class XposedEntry : XposedModule() {
     companion object {
         const val TAG = "OppoHealthTool"
         const val PKG_OPPO_HEALTH = "com.heytap.health"
+        const val PKG_CLOCK = "com.coloros.alarmclock"
     }
 
     private fun remotePrefs() = getRemotePreferences("liquidxposed")
@@ -52,10 +53,36 @@ class XposedEntry : XposedModule() {
             } catch (t: Throwable) {
                 log(Log.ERROR, TAG, "wrist temperature hook setup failed", t)
             }
+            // 功能二：定时唤醒 / 定时睡眠闹钟（Hook OPPO 健康自身的睡眠状态与睡眠模式事件，触发后通过时钟 Hook 创建闹钟）
+            try {
+                SleepWakeHook.install(
+                    module = this,
+                    cl = param.classLoader,
+                    isEnabled = { getRemotePreferences("liquidxposed").getBoolean("feature_wake_enabled", true) },
+                    isSleepModeEnabled = { getRemotePreferences("liquidxposed").getBoolean("feature_sleep_mode_alarm", false) },
+                    getMinutes = { getRemotePreferences("liquidxposed").getInt("feature_wake_minutes", 450) }
+                ) { msg ->
+                    log(Log.INFO, TAG, msg)
+                }
+            } catch (t: Throwable) {
+                log(Log.ERROR, TAG, "sleep wake hook setup failed", t)
+            }
             return
         }
 
-        // 功能二：示例 Hook（仅对模块自身进程做无副作用演示）
+        // 功能三：ColorOS 时钟（接收 ContentResolver.call 创建并调度闹钟）
+        if (param.packageName == PKG_CLOCK) {
+            try {
+                ClockAlarmHook.install(this, param.classLoader) { msg ->
+                    log(Log.INFO, TAG, msg)
+                }
+            } catch (t: Throwable) {
+                log(Log.ERROR, TAG, "clock alarm hook setup failed", t)
+            }
+            return
+        }
+
+        // 示例 Hook（仅对模块自身进程做无副作用演示）
         if (param.packageName != "com.zmx.liquidxposed") return
         val demoHookEnabled = prefs.getBoolean("feature_demo_hook", prefs.getBoolean("demo_hook", true))
         if (!demoHookEnabled) {

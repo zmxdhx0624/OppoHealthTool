@@ -26,16 +26,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
@@ -43,10 +45,8 @@ import androidx.compose.ui.util.fastFirstOrNull
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
@@ -68,14 +68,9 @@ fun LiquidBottomTabs(
     isLightTheme: Boolean = !isSystemInDarkTheme(),
     content: @Composable RowScope.() -> Unit
 ) {
-    val accentColor =
-        if (isLightTheme) Color(0xFF0088FF)
-        else Color(0xFF0091FF)
     val containerColor =
-        if (isLightTheme) Color.Black.copy(0.16f)
-        else Color.White.copy(0.14f)
-
-    val tabsBackdrop = rememberLayerBackdrop()
+        if (isLightTheme) Color.Black.copy(0.09f)
+        else Color.White.copy(0.08f)
 
     BoxWithConstraints(
         modifier,
@@ -147,19 +142,6 @@ fun LiquidBottomTabs(
                 }
         }
 
-        val interactiveHighlight = remember(animationScope) {
-            InteractiveHighlight(
-                animationScope = animationScope,
-                position = { size, offset ->
-                    Offset(
-                        if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset
-                        else size.width - (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset,
-                        size.height / 2f
-                    )
-                }
-            )
-        }
-
         // 整条底栏都可以长按：长按任意位置 → 胶囊先移动到该位置 → 再跟随手指拖动
         Box(
             Modifier
@@ -182,7 +164,6 @@ fun LiquidBottomTabs(
 
                         // 按下即开始：胶囊直接移动到手指位置并按下，无需长按等待
                         dampedDragAnimation.startDragAt(indexAt(start.x))
-                        interactiveHighlight.pressAt(Offset(start.x, barHeight / 2f))
 
                         while (true) {
                             val event = awaitPointerEvent()
@@ -195,84 +176,50 @@ fun LiquidBottomTabs(
                             change.consume()
                             if (dragAmount != Offset.Zero) {
                                 dampedDragAnimation.dragBy(dragAmount)
-                                interactiveHighlight.moveTo(change.position)
                             }
                         }
                         dampedDragAnimation.finishDrag()
-                        interactiveHighlight.releaseHighlight()
                     }
                 },
             contentAlignment = Alignment.CenterStart
         ) {
-            Row(
+            // 1. 玻璃底座：只画模糊背景，不承载图标，避免图标被模糊
+            Box(
                 Modifier
                     .graphicsLayer {
                         translationX = panelOffset
+                        // 按压放大与胶囊裁剪放在同一层：模糊、底色、高光全部先裁成胶囊再缩放
+                        val progress = dampedDragAnimation.pressProgress
+                        val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width, progress)
+                        scaleX = scale
+                        scaleY = scale
+                        shape = Capsule()
+                        clip = true
                     }
                     .drawBackdrop(
                         backdrop = backdrop,
                         shape = { Capsule() },
                         effects = {
+                            blur(8f.dp.toPx())
                             lens(24f.dp.toPx(), 24f.dp.toPx())
                         },
                         shadow = null,
                         highlight = {
                             Highlight.Default.copy(alpha = 0.35f)
                         },
-                        layerBlock = {
-                            val progress = dampedDragAnimation.pressProgress
-                            val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width, progress)
-                            scaleX = scale
-                            scaleY = scale
-                        },
-                        onDrawSurface = { drawRect(containerColor) }
+                        onDrawSurface = {
+                            drawRoundRect(
+                                color = containerColor,
+                                cornerRadius = CornerRadius(size.height / 2f)
+                            )
+                        }
                     )
-                    .then(interactiveHighlight.modifier)
                     .height(64f.dp)
                     .fillMaxWidth()
-                    .padding(4f.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content
+                    .padding(4f.dp)
             )
 
-            CompositionLocalProvider(
-                LocalLiquidBottomTabScale provides {
-                    lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
-                }
-            ) {
-                Row(
-                    Modifier
-                        .clearAndSetSemantics {}
-                        .alpha(0f)
-                        .layerBackdrop(tabsBackdrop)
-                        .graphicsLayer {
-                            translationX = panelOffset
-                        }
-                        .drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { Capsule() },
-                            effects = {
-                                val progress = dampedDragAnimation.pressProgress
-                                lens(
-                                    24f.dp.toPx() * progress,
-                                    24f.dp.toPx() * progress
-                                )
-                            },
-                            highlight = {
-                                val progress = dampedDragAnimation.pressProgress
-                                Highlight.Default.copy(alpha = progress)
-                            }
-                        )
-                        .then(interactiveHighlight.modifier)
-                        .height(56f.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 4f.dp)
-                        .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = content
-                )
-            }
-
+            // 2. 选中水滴：只叠加淡色胶囊高光，不再重复采样背景做模糊，避免矩形模糊块
             Box(
                 Modifier
                     .padding(horizontal = 4f.dp)
@@ -280,53 +227,58 @@ fun LiquidBottomTabs(
                         translationX =
                             if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
                             else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
+                        scaleX = dampedDragAnimation.scaleX
+                        scaleY = dampedDragAnimation.scaleY
+                        val velocity = dampedDragAnimation.velocity / 10f
+                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
+                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                        shape = Capsule()
+                        clip = true
                     }
-                    .drawBackdrop(
-                        backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
-                        shape = { Capsule() },
-                        effects = {
-                            val progress = dampedDragAnimation.pressProgress
-                            lens(
-                                10f.dp.toPx() * progress,
-                                14f.dp.toPx() * progress,
-                                chromaticAberration = true
+                    .drawBehind {
+                        val progress = dampedDragAnimation.pressProgress
+                        val corner = CornerRadius(size.height / 2f)
+                        drawRoundRect(
+                            color = if (isLightTheme) Color.White.copy(0.10f)
+                            else Color.White.copy(0.05f),
+                            cornerRadius = corner
+                        )
+                        if (progress > 0f) {
+                            drawRoundRect(
+                                color = Color.White.copy(0.06f * progress),
+                                cornerRadius = corner
                             )
-                        },
-                        highlight = {
-                            val progress = dampedDragAnimation.pressProgress
-                            Highlight.Default.copy(alpha = progress)
-                        },
-                        shadow = {
-                            val progress = dampedDragAnimation.pressProgress
-                            Shadow(alpha = progress)
-                        },
-                        innerShadow = {
-                            val progress = dampedDragAnimation.pressProgress
-                            InnerShadow(
-                                radius = 8f.dp * progress,
-                                alpha = progress
-                            )
-                        },
-                        layerBlock = {
-                            scaleX = dampedDragAnimation.scaleX
-                            scaleY = dampedDragAnimation.scaleY
-                            val velocity = dampedDragAnimation.velocity / 10f
-                            scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                            scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
-                        },
-                        onDrawSurface = {
-                            val progress = dampedDragAnimation.pressProgress
-                            drawRect(
-                                if (isLightTheme) Color.Black.copy(0.1f)
-                                else Color.White.copy(0.1f),
-                                alpha = 1f - progress
-                            )
-                            drawRect(Color.Black.copy(alpha = 0.03f * progress))
                         }
-                    )
+                        drawRoundRect(
+                            color = Color.White.copy(
+                                alpha = (if (isLightTheme) 0.26f else 0.16f) + 0.14f * progress
+                            ),
+                            cornerRadius = corner,
+                            style = Stroke(width = 1f.dp.toPx())
+                        )
+                    }
                     .height(56f.dp)
                     .fillMaxWidth(1f / tabsCount)
             )
+
+            // 3. 图标与文字：始终画在最上层，保持清晰
+            CompositionLocalProvider(
+                LocalLiquidBottomTabScale provides {
+                    lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
+                }
+            ) {
+                Row(
+                    Modifier
+                        .graphicsLayer {
+                            translationX = panelOffset
+                        }
+                        .height(64f.dp)
+                        .fillMaxWidth()
+                        .padding(4f.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = content
+                )
+            }
         }
     }
 }

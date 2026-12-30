@@ -58,21 +58,9 @@ fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 BasicText("模块信息", style = TextStyle(color = theme.subColor, fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 InfoRow("框架 API", "102", theme.contentColor, theme.subColor)
-                InfoRow("模块版本", "1.0.0", theme.contentColor, theme.subColor)
-                InfoRow("作用域", "com.heytap.health（OPPO 健康）", theme.contentColor, theme.subColor)
+                InfoRow("模块版本", "1.0.2", theme.contentColor, theme.subColor)
+                InfoRow("作用域", "OPPO 健康 / ColorOS 时钟", theme.contentColor, theme.subColor)
                 InfoRow("热重载", "支持", theme.contentColor, theme.subColor)
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-        GlassCard(theme) {
-            Column {
-                BasicText("使用说明", style = TextStyle(color = theme.subColor, fontSize = 12.sp, fontWeight = FontWeight.Medium))
-                Spacer(Modifier.height(8.dp))
-                BasicText(
-                    "无需应用内总开关：在 LSPosed 管理器中启用本模块并勾选作用域「OPPO 健康」后模块即自动工作",
-                    style = TextStyle(color = theme.contentColor, fontSize = 13.sp, lineHeight = 19.sp)
-                )
             }
         }
 
@@ -118,7 +106,7 @@ private fun WorkingCard(theme: GlassTheme, activated: Boolean) {
             )
             Spacer(Modifier.height(4.dp))
             BasicText(
-                if (activated) "版本：1.0.1 · API 102"
+                if (activated) "版本：1.0.2 · API 102"
                 else "请在 LSPosed 管理器中勾选启用本模块",
                 style = TextStyle(color = Color(0xB3FFFFFF), fontSize = 13.sp)
             )

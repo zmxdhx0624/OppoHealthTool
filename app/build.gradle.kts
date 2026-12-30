@@ -28,8 +28,8 @@ android {
         applicationId = "com.zmx.liquidxposed"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 22
+        versionName = "1.0.2"
     }
 
     signingConfigs {
