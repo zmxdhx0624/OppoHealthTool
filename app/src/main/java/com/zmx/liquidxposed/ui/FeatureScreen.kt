@@ -51,8 +51,12 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -256,7 +260,15 @@ private fun IosTimePicker(
     val selectionColor = if (isLight) Color(0x0F000000) else Color(0x1FFFFFFF)
     val selectionShape = RoundedCornerShape(14.dp)
 
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    // 滚轮滑到首尾后继续拖动时，吃掉剩余滚动，避免带动整个页面上下滑动
+    val consumeOverscroll = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                return if (available.y != 0f) Offset(0f, available.y) else Offset.Zero
+            }
+        }
+    }
+    Box(Modifier.fillMaxWidth().nestedScroll(consumeOverscroll), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .width(292.dp)

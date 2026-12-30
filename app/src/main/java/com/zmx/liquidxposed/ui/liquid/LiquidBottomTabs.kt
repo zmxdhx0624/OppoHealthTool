@@ -38,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
@@ -203,13 +204,21 @@ fun LiquidBottomTabs(
                             blur(4f.dp.toPx())
                             lens(12f.dp.toPx(), 12f.dp.toPx())
                         },
-                        shadow = null,
+                        shadow = {
+                            if (isLightTheme) {
+                                Shadow.Default.copy(
+                                    radius = 16f.dp,
+                                    offset = DpOffset(0f.dp, 6f.dp),
+                                    alpha = 0.16f
+                                )
+                            } else null
+                        },
                         highlight = {
                             Highlight.Default.copy(alpha = 0.55f)
                         },
                         onDrawSurface = {
                             drawRoundRect(
-                                color = containerColor,
+                                color = if (isLightTheme) containerColor else Color(0xFF242424),
                                 cornerRadius = CornerRadius(size.height / 2f)
                             )
                         }
