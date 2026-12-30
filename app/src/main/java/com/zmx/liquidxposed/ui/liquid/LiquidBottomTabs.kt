@@ -238,24 +238,34 @@ fun LiquidBottomTabs(
                     .drawBehind {
                         val progress = dampedDragAnimation.pressProgress
                         val corner = CornerRadius(size.height / 2f)
-                        drawRoundRect(
-                            color = if (isLightTheme) Color.White.copy(0.10f)
-                            else Color.White.copy(0.05f),
-                            cornerRadius = corner
-                        )
-                        if (progress > 0f) {
+                        if (isLightTheme) {
+                            // 浅色白底：用淡墨色玻璃 + 柔和深色描边，保证选中水滴清晰可见
                             drawRoundRect(
-                                color = Color.White.copy(0.06f * progress),
+                                color = Color(0xFF1C1C1E).copy(0.09f + 0.05f * progress),
                                 cornerRadius = corner
                             )
+                            drawRoundRect(
+                                color = Color(0xFF1C1C1E).copy(0.12f + 0.10f * progress),
+                                cornerRadius = corner,
+                                style = Stroke(width = 1f.dp.toPx())
+                            )
+                        } else {
+                            drawRoundRect(
+                                color = Color.White.copy(0.05f),
+                                cornerRadius = corner
+                            )
+                            if (progress > 0f) {
+                                drawRoundRect(
+                                    color = Color.White.copy(0.06f * progress),
+                                    cornerRadius = corner
+                                )
+                            }
+                            drawRoundRect(
+                                color = Color.White.copy(0.16f + 0.14f * progress),
+                                cornerRadius = corner,
+                                style = Stroke(width = 1f.dp.toPx())
+                            )
                         }
-                        drawRoundRect(
-                            color = Color.White.copy(
-                                alpha = (if (isLightTheme) 0.26f else 0.16f) + 0.14f * progress
-                            ),
-                            cornerRadius = corner,
-                            style = Stroke(width = 1f.dp.toPx())
-                        )
                     }
                     .height(56f.dp)
                     .fillMaxWidth(1f / tabsCount)
