@@ -22,10 +22,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -292,6 +294,7 @@ fun SettingsScreen(
         val updateInteraction = remember { MutableInteractionSource() }
         var checkingUpdate by remember { mutableStateOf(false) }
         var updateDialog by remember { mutableStateOf<UpdateDialog?>(null) }
+        val updateHaptics = LocalHapticFeedback.current
         updateDialog?.let { dialog ->
             UpdateAlertDialog(
                 theme = theme,
@@ -359,6 +362,7 @@ fun SettingsScreen(
                             indication = null
                         ) {
                             if (!checkingUpdate) {
+                                updateHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 checkingUpdate = true
                                 scope.launch {
                                     val result = withContext(Dispatchers.IO) { UpdateChecker.fetchLatest() }
@@ -376,8 +380,10 @@ fun SettingsScreen(
                                         } else {
                                             updateDialog = UpdateDialog("检查更新", "当前已是最新版本 $current", null)
                                         }
+                                        updateHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     }.onFailure {
                                         updateDialog = UpdateDialog("检查更新", "检查失败，请检查网络后重试", null)
+                                        updateHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     }
                                 }
                             }
@@ -510,73 +516,78 @@ private fun UpdateAlertDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (hasUpdate) {
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { onDismiss() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            BasicText(
-                                "稍后",
-                                style = TextStyle(
-                                    color = theme.subColor,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            )
-                        }
+                        AlertDialogButton(
+                            text = "稍后",
+                            color = theme.subColor,
+                            modifier = Modifier.weight(1f)
+                        ) { onDismiss() }
                         Box(
                             Modifier
                                 .width(0.5.dp)
                                 .height(24.dp)
                                 .background(dividerColor)
                         )
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { onConfirm() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            BasicText(
-                                "前往下载",
-                                style = TextStyle(
-                                    color = theme.accent,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
-                        }
+                        AlertDialogButton(
+                            text = "前往下载",
+                            color = theme.accent,
+                            bold = true,
+                            modifier = Modifier.weight(1f)
+                        ) { onConfirm() }
                     } else {
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { onDismiss() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            BasicText(
-                                "好的",
-                                style = TextStyle(
-                                    color = theme.accent,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
-                        }
+                        AlertDialogButton(
+                            text = "好的",
+                            color = theme.accent,
+                            bold = true,
+                            modifier = Modifier.weight(1f)
+                        ) { onDismiss() }
                     }
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun AlertDialogButton(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    bold: Boolean = false,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+        label = "alertButtonScale"
+    )
+    val haptics = LocalHapticFeedback.current
+    Box(
+        modifier
+            .fillMaxHeight()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .background(if (pressed) color.copy(alpha = 0.12f) else Color.Transparent)
+            .clickable(
+                interactionSource = interaction,
+                indication = null
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        BasicText(
+            text,
+            style = TextStyle(
+                color = color,
+                fontSize = 16.sp,
+                fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium
+            )
+        )
     }
 }

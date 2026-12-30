@@ -28,7 +28,7 @@ android {
         applicationId = "com.oppohealth.tool"
         minSdk = 29
         targetSdk = 36
-        versionCode = 59
+        versionCode = 60
         versionName = "1.0.5"
     }
 
