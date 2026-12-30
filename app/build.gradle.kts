@@ -25,11 +25,11 @@ android {
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "com.zmx.liquidxposed"
+        applicationId = "com.oppohealth.tool"
         minSdk = 29
         targetSdk = 36
-        versionCode = 36
-        versionName = "1.0.3"
+        versionCode = 45
+        versionName = "1.0.4"
     }
 
     signingConfigs {

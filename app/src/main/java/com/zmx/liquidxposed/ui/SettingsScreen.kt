@@ -119,7 +119,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     BasicText("版本", style = TextStyle(color = theme.contentColor, fontSize = 16.sp, fontWeight = FontWeight.Medium))
-                    BasicText("1.0.3", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
+                    BasicText("1.0.4", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
                 }
             }
         }

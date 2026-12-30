@@ -30,7 +30,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -46,9 +48,10 @@ import androidx.compose.ui.util.fastFirstOrNull
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.runtimeShaderEffect
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
@@ -202,7 +205,11 @@ fun LiquidBottomTabs(
                         shape = { Capsule() },
                         effects = {
                             blur(4f.dp.toPx())
-                            lens(12f.dp.toPx(), 12f.dp.toPx())
+                            strongDispersionLens(
+                                refractionHeight = 9f.dp.toPx(),
+                                refractionAmount = 11f.dp.toPx(),
+                                chromaticAberration = 4f
+                            )
                         },
                         shadow = {
                             if (isLightTheme) {
@@ -214,12 +221,13 @@ fun LiquidBottomTabs(
                             } else null
                         },
                         highlight = {
-                            Highlight.Default.copy(alpha = 0.55f)
+                            Highlight.Default.copy(alpha = 1f)
                         },
                         onDrawSurface = {
+                            val corner = CornerRadius(size.height / 2f)
                             drawRoundRect(
-                                color = if (isLightTheme) containerColor else Color(0xFF242424),
-                                cornerRadius = CornerRadius(size.height / 2f)
+                                color = if (isLightTheme) containerColor else Color(0xFF242424).copy(0.72f),
+                                cornerRadius = corner
                             )
                         }
                     )
@@ -249,11 +257,15 @@ fun LiquidBottomTabs(
                         shape = { Capsule() },
                         effects = {
                             blur(3f.dp.toPx())
-                            lens(9f.dp.toPx(), 9f.dp.toPx())
+                            strongDispersionLens(
+                                refractionHeight = 7f.dp.toPx(),
+                                refractionAmount = 8f.dp.toPx(),
+                                chromaticAberration = 4f
+                            )
                         },
                         shadow = null,
                         highlight = {
-                            Highlight.Default.copy(alpha = if (isLightTheme) 0.65f else 0.50f)
+                            Highlight.Default.copy(alpha = 1f)
                         },
                         onDrawSurface = {
                             val progress = dampedDragAnimation.pressProgress
@@ -261,21 +273,21 @@ fun LiquidBottomTabs(
                             if (isLightTheme) {
                                 // 浅色白底：淡墨色液态玻璃表面 + 柔和深色描边，保证选中水滴清晰可见
                                 drawRoundRect(
-                                    color = Color(0xFF1C1C1E).copy(0.03f + 0.025f * progress),
+                                    color = Color(0xFF1C1C1E).copy(0.10f + 0.05f * progress),
                                     cornerRadius = corner
                                 )
                                 drawRoundRect(
-                                    color = Color(0xFF1C1C1E).copy(0.16f + 0.08f * progress),
+                                    color = Color(0xFF1C1C1E).copy(0.38f + 0.12f * progress),
                                     cornerRadius = corner,
                                     style = Stroke(width = 1f.dp.toPx())
                                 )
                             } else {
                                 drawRoundRect(
-                                    color = Color.White.copy(0.03f + 0.03f * progress),
+                                    color = Color.Black.copy(0.22f + 0.08f * progress),
                                     cornerRadius = corner
                                 )
                                 drawRoundRect(
-                                    color = Color.White.copy(0.22f + 0.12f * progress),
+                                    color = Color.White.copy(0.55f + 0.15f * progress),
                                     cornerRadius = corner,
                                     style = Stroke(width = 1f.dp.toPx())
                                 )
@@ -307,3 +319,140 @@ fun LiquidBottomTabs(
         }
     }
 }
+
+
+
+/** 胶囊形液态玻璃折射 + 色散（色散强度可调），色散作用在整个折射区域内而非仅边缘。 */
+private fun BackdropEffectScope.strongDispersionLens(
+    refractionHeight: Float,
+    refractionAmount: Float,
+    chromaticAberration: Float
+) {
+    if (!isRuntimeShaderSupportedCompat()) return
+    if (padding > 0f) padding = (padding - refractionHeight).coerceAtLeast(0f)
+    val radius = size.minDimension / 2f
+    val shader = _StrongDispersionShader
+    runtimeShaderEffect(
+        key = "StrongDispersionLens",
+        shaderString = shader,
+        uniformShaderName = "content"
+    ) {
+        setFloatUniform("size", size.width, size.height)
+        setFloatUniform("offset", -padding, -padding)
+        setFloatUniform("cornerRadii", floatArrayOf(radius, radius, radius, radius))
+        setFloatUniform("refractionHeight", refractionHeight)
+        setFloatUniform("refractionAmount", -refractionAmount)
+        setFloatUniform("depthEffect", 1f)
+        setFloatUniform("chromaticAberration", chromaticAberration)
+    }
+}
+
+private fun BackdropEffectScope.isRuntimeShaderSupportedCompat(): Boolean {
+    return try {
+        Class.forName("com.kyant.backdrop.PlatformKt")
+            .getMethod("isRuntimeShaderSupported")
+            .invoke(null) as Boolean
+    } catch (_: Throwable) {
+        false
+    }
+}
+
+private const val _StrongDispersionShader = """
+uniform shader content;
+
+uniform float2 size;
+uniform float2 offset;
+uniform float4 cornerRadii;
+uniform float refractionHeight;
+uniform float refractionAmount;
+uniform float depthEffect;
+uniform float chromaticAberration;
+
+
+float radiusAt(float2 centeredCoord, float4 radii) {
+    if (centeredCoord.x >= 0.0) {
+        if (centeredCoord.y <= 0.0) return radii.y;
+        else return radii.z;
+    } else {
+        if (centeredCoord.y <= 0.0) return radii.x;
+        else return radii.w;
+    }
+}
+
+float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
+    float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
+    float outside = length(max(cornerCoord, 0.0)) - radius;
+    float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);
+    return outside + inside;
+}
+
+float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
+    float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
+    if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
+        return sign(coord) * normalize(max(cornerCoord, 0.0));
+    } else {
+        float gradX = step(cornerCoord.y, cornerCoord.x);
+        return sign(coord) * float2(gradX, 1.0 - gradX);
+    }
+}
+
+float circleMap(float x) {
+    return 1.0 - sqrt(1.0 - x * x);
+}
+
+half4 main(float2 coord) {
+    float2 halfSize = size * 0.5;
+    float2 centeredCoord = (coord + offset) - halfSize;
+    float radius = radiusAt(centeredCoord, cornerRadii);
+    
+    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+    if (-sd >= refractionHeight) {
+        return content.eval(coord);
+    }
+    sd = min(sd, 0.0);
+    
+    float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
+    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
+    float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
+    
+    float2 refractedCoord = coord + d * grad;
+    float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
+    float2 dispersedCoord = d * grad * dispersionIntensity;
+    
+    half4 color = half4(0.0);
+    
+    half4 red = content.eval(refractedCoord + dispersedCoord);
+    color.r += red.r / 3.5;
+    color.a += red.a / 7.0;
+    
+    half4 orange = content.eval(refractedCoord + dispersedCoord * (2.0 / 3.0));
+    color.r += orange.r / 3.5;
+    color.g += orange.g / 7.0;
+    color.a += orange.a / 7.0;
+    
+    half4 yellow = content.eval(refractedCoord + dispersedCoord * (1.0 / 3.0));
+    color.r += yellow.r / 3.5;
+    color.g += yellow.g / 3.5;
+    color.a += yellow.a / 7.0;
+    
+    half4 green = content.eval(refractedCoord);
+    color.g += green.g / 3.5;
+    color.a += green.a / 7.0;
+    
+    half4 cyan = content.eval(refractedCoord - dispersedCoord * (1.0 / 3.0));
+    color.g += cyan.g / 3.5;
+    color.b += cyan.b / 3.0;
+    color.a += cyan.a / 7.0;
+    
+    half4 blue = content.eval(refractedCoord - dispersedCoord * (2.0 / 3.0));
+    color.b += blue.b / 3.0;
+    color.a += blue.a / 7.0;
+    
+    half4 purple = content.eval(refractedCoord - dispersedCoord);
+    color.r += purple.r / 7.0;
+    color.b += purple.b / 3.0;
+    color.a += purple.a / 7.0;
+    
+    return color;
+}
+"""

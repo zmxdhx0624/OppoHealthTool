@@ -11,7 +11,7 @@ import android.content.Intent
  * 通知目标进程中的 Hook 实时更新配置。
  */
 object ModuleState {
-    const val ACTION_STATE_CHANGED = "com.zmx.liquidxposed.action.STATE_CHANGED"
+    const val ACTION_STATE_CHANGED = "com.oppohealth.tool.action.STATE_CHANGED"
     const val EXTRA_WRIST_TEMP = "wrist_temp"
     const val EXTRA_WAKE_ENABLED = "wake_enabled"
     const val EXTRA_SLEEP_MODE_ALARM = "sleep_mode_alarm"

@@ -83,7 +83,7 @@ class XposedEntry : XposedModule() {
         }
 
         // 示例 Hook（仅对模块自身进程做无副作用演示）
-        if (param.packageName != "com.zmx.liquidxposed") return
+        if (param.packageName != "com.oppohealth.tool") return
         val demoHookEnabled = prefs.getBoolean("feature_demo_hook", prefs.getBoolean("demo_hook", true))
         if (!demoHookEnabled) {
             log(Log.INFO, TAG, "demo hook disabled, skip")
