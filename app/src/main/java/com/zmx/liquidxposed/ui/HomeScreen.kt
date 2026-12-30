@@ -36,7 +36,8 @@ import com.kyant.backdrop.Backdrop
 @Composable
 fun HomeScreen(
     backdrop: Backdrop,
-    theme: GlassTheme
+    theme: GlassTheme,
+    activated: Boolean
 ) {
     Column(
         Modifier
@@ -50,7 +51,7 @@ fun HomeScreen(
         BasicText("LSPosed API 102", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
 
         Spacer(Modifier.height(22.dp))
-        WorkingCard(theme)
+        WorkingCard(theme, activated)
 
         Spacer(Modifier.height(14.dp))
         GlassCard(theme) {
@@ -80,61 +81,93 @@ fun HomeScreen(
 }
 
 @Composable
-private fun WorkingCard(theme: GlassTheme) {
+private fun WorkingCard(theme: GlassTheme, activated: Boolean) {
     val shape = RoundedCornerShape(26.dp)
+    val gradientColors = if (activated) {
+        listOf(Color(0xFF1B3823), Color(0xFF2B5E37))
+    } else {
+        listOf(Color(0xFF2C2C2E), Color(0xFF3A3A3C))
+    }
+    val statusColor = if (activated) Color(0xFF3BD672) else Color(0xFFFF9F0A)
+    val badgeTextColor = if (activated) Color(0xFF0B2A14) else Color(0xFF2B1A00)
     Box(
         Modifier
             .fillMaxWidth()
             .height(200.dp)
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(Color(0xFF1B3823), Color(0xFF2B5E37))
-                )
-            )
+            .background(Brush.linearGradient(colors = gradientColors))
             .padding(20.dp)
     ) {
         Box(
             Modifier
                 .align(Alignment.TopStart)
                 .clip(RoundedCornerShape(50))
-                .background(Color(0xFF3BD672))
+                .background(statusColor)
                 .padding(horizontal = 10.dp, vertical = 3.dp)
         ) {
-            BasicText("LSPosed", style = TextStyle(color = Color(0xFF0B2A14), fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
+            BasicText(
+                if (activated) "LSPosed" else "未激活",
+                style = TextStyle(color = badgeTextColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            )
         }
 
         Column(Modifier.align(Alignment.BottomStart)) {
-            BasicText("工作中", style = TextStyle(color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold))
+            BasicText(
+                if (activated) "工作中" else "未激活",
+                style = TextStyle(color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+            )
             Spacer(Modifier.height(4.dp))
-            BasicText("版本：1.0.0 · API 102", style = TextStyle(color = Color(0xB3FFFFFF), fontSize = 13.sp))
+            BasicText(
+                if (activated) "版本：1.0.1 · API 102"
+                else "请在 LSPosed 管理器中勾选启用本模块",
+                style = TextStyle(color = Color(0xB3FFFFFF), fontSize = 13.sp)
+            )
         }
 
-        CheckRing(Modifier.align(Alignment.CenterEnd).size(128.dp))
+        StatusRing(
+            modifier = Modifier.align(Alignment.CenterEnd).size(128.dp),
+            activated = activated,
+            color = statusColor
+        )
     }
 }
 
 @Composable
-private fun CheckRing(modifier: Modifier = Modifier) {
+private fun StatusRing(modifier: Modifier = Modifier, activated: Boolean, color: Color) {
     Canvas(modifier) {
         val strokeWidth = 9.dp.toPx()
-        val green = Color(0xFF3BD672)
         val radius = (size.minDimension - strokeWidth) / 2f
         drawCircle(
-            color = green,
+            color = color,
             radius = radius,
             center = Offset(size.width / 2f, size.height / 2f),
             style = Stroke(width = strokeWidth)
         )
-        val path = Path().apply {
-            moveTo(size.width * 0.30f, size.height * 0.52f)
-            lineTo(size.width * 0.44f, size.height * 0.67f)
-            lineTo(size.width * 0.72f, size.height * 0.36f)
+        if (activated) {
+            val path = Path().apply {
+                moveTo(size.width * 0.30f, size.height * 0.52f)
+                lineTo(size.width * 0.44f, size.height * 0.67f)
+                lineTo(size.width * 0.72f, size.height * 0.36f)
+            }
+            drawPath(
+                path = path,
+                color = color,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        } else {
+            // 感叹号
+            drawLine(
+                color = color,
+                start = Offset(size.width * 0.50f, size.height * 0.28f),
+                end = Offset(size.width * 0.50f, size.height * 0.60f),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round
+            )
+            drawCircle(
+                color = color,
+                radius = strokeWidth * 0.62f,
+                center = Offset(size.width * 0.50f, size.height * 0.74f)
+            )
         }
-        drawPath(
-            path = path,
-            color = green,
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
     }
 }

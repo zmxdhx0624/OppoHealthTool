@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +46,7 @@ import com.kyant.backdrop.drawPlainBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.runtimeShaderEffect
 import com.zmx.liquidxposed.AppPrefs
+import com.zmx.liquidxposed.ModuleActivation
 import com.zmx.liquidxposed.ModuleState
 import com.zmx.liquidxposed.ui.liquid.LiquidBottomTab
 import com.zmx.liquidxposed.ui.liquid.LiquidBottomTabs
@@ -58,6 +60,7 @@ fun AppRoot() {
     var demoHook by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_DEMO_HOOK, true)) }
     var wristTemp by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_WRIST_TEMP, true)) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
+    val activated by ModuleActivation.activated.collectAsState()
 
     // 外观全部使用固定默认值：自动取色（Monet）、深色 OLED 纯黑、渐进式模糊、悬浮底栏与文字、首页状态卡
     val isLight = !isSystemInDarkTheme()
@@ -140,7 +143,8 @@ fun AppRoot() {
                 when (page) {
                     0 -> HomeScreen(
                         backdrop = backdrop,
-                        theme = theme
+                        theme = theme,
+                        activated = activated
                     )
                     1 -> FeatureScreen(
                         backdrop = backdrop,

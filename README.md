@@ -10,6 +10,7 @@
   - 在「手腕温度」的「关于手腕温度」卡片末尾追加实际绝对温度区间、每日精确温度与对应基线（精度 0.01℃）。
   - 在周 / 月 / 年图表点击数据点后的提示气泡中追加该日精确温度与基线值。
   - 支持在「功能」页开关；切换后通过模块 App → 目标进程的显式 sticky 广播实时生效并自动还原界面，无需强制结束目标进程。
+- **主页激活状态检测**：通过 libxposed `service` 通道（`XposedServiceHelper`）判断模块是否在 LSPosed 管理器中勾选启用；未启用时主页卡片显示「未激活」并提示启用模块，启用后显示绿色「工作中」。
 - **LSPosed API 102 模块脚手架**：包含模块入口 `XposedEntry`、示例 Hook（仅作用于模块自身进程）与调试日志开关。
 - **液态玻璃界面**：悬浮底栏、Monet 蓝强调色、浅色纯白 / 深色 OLED 纯黑配色、顶部渐进模糊、卡片投影、切页横向滑动动画、按钮与开关震动反馈。
 
@@ -19,7 +20,7 @@
 
 ## 技术栈
 
-- Xposed API：`io.github.libxposed:api:102.0.0`（`compileOnly`）
+- Xposed API：`io.github.libxposed:api:102.0.0`（`compileOnly`）、`io.github.libxposed:service:102.0.0`（激活状态/框架服务）
 - 液态玻璃 UI：`io.github.kyant0:backdrop:2.0.2` + `io.github.kyant0:shapes:1.2.1`
 - Jetpack / Compose Multiplatform：`activity-compose:1.13.0`、`foundation/ui/ui-graphics:1.13.0`
 - 构建：AGP 9.5.3 + Kotlin Compose 插件 2.5.0 + Gradle 9.9.3 + JDK 17/21
@@ -34,6 +35,8 @@ app/src/main/
 │   ├── XposedEntry.kt            # LSPosed API 102 模块入口
 │   ├── WristTemperatureHook.kt   # 手腕温度页面 / 图表提示框 Hook
 │   ├── ModuleState.kt            # 模块 App → 目标进程的开关状态广播通道
+│   ├── ModuleActivation.kt       # libxposed service 激活状态
+│   ├── App.kt                    # 注册 XposedServiceHelper 监听
 │   ├── AppPrefs.kt               # 本地配置键
 │   ├── DemoTarget.kt             # 自带的无副作用示例 Hook 目标
 │   ├── MainActivity.kt
