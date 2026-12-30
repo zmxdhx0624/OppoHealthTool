@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -51,8 +52,12 @@ import com.kyant.backdrop.effects.runtimeShaderEffect
 import com.zmx.liquidxposed.AppPrefs
 import com.zmx.liquidxposed.ModuleActivation
 import com.zmx.liquidxposed.ModuleState
+import com.zmx.liquidxposed.UpdateChecker
+import com.zmx.liquidxposed.UpdateInfo
 import com.zmx.liquidxposed.ui.liquid.LiquidBottomTab
 import com.zmx.liquidxposed.ui.liquid.LiquidBottomTabs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AppRoot() {
@@ -145,6 +150,20 @@ fun AppRoot() {
 
     val view = LocalView.current
     val haptics = LocalHapticFeedback.current
+    val uriHandler = LocalUriHandler.current
+    var startupUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+    LaunchedEffect(Unit) {
+        val currentVersion = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.7"
+        } catch (_: Throwable) { "1.0.7" }
+        val result = withContext(Dispatchers.IO) { UpdateChecker.fetchLatest() }
+        result.onSuccess { info ->
+            if (UpdateChecker.isNewer(info.version, currentVersion)) {
+                startupUpdate = info
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+        }
+    }
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
@@ -282,6 +301,19 @@ fun AppRoot() {
             }
         }
     }
+    startupUpdate?.let { info ->
+        UpdateAlertDialog(
+            theme = theme,
+            title = "发现新版本 ${info.version}",
+            message = info.body.ifBlank { "有新版本可用" }.take(500),
+            hasUpdate = true,
+            onDismiss = { startupUpdate = null },
+            onConfirm = {
+                startupUpdate = null
+                uriHandler.openUri(info.htmlUrl)
+            }
+        )
+    }
 }
 
 private const val TOP_BLUR_SHADER = """
@@ -292,5 +324,5 @@ uniform float2 size;
 half4 main(float2 coord) {
     float blurAlpha = 1.0 - smoothstep(0.0, size.y * 0.78, coord.y);
     return content.eval(coord) * blurAlpha;
-}
+
 """

@@ -344,7 +344,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     BasicText("版本", style = TextStyle(color = theme.contentColor, fontSize = 16.sp, fontWeight = FontWeight.Medium))
-                    BasicText("1.0.6", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
+                    BasicText("1.0.7", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
                 }
                 Spacer(Modifier.height(16.dp))
                 Box(
@@ -368,8 +368,8 @@ fun SettingsScreen(
                                     val result = withContext(Dispatchers.IO) { UpdateChecker.fetchLatest() }
                                     checkingUpdate = false
                                     val current = try {
-                                        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.6"
-                                    } catch (_: Throwable) { "1.0.6" }
+                                        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.7"
+                                    } catch (_: Throwable) { "1.0.7" }
                                     result.onSuccess { info ->
                                         if (UpdateChecker.isNewer(info.version, current)) {
                                             updateDialog = UpdateDialog(
@@ -394,7 +394,7 @@ fun SettingsScreen(
                     Column(Modifier.weight(1f)) {
                         BasicText("检查更新", style = TextStyle(color = theme.contentColor, fontSize = 16.sp, fontWeight = FontWeight.Medium))
                         Spacer(Modifier.height(2.dp))
-                        BasicText("当前版本 1.0.6", style = TextStyle(color = theme.subColor, fontSize = 12.sp))
+                        BasicText("当前版本 1.0.7", style = TextStyle(color = theme.subColor, fontSize = 12.sp))
                     }
                     BasicText(if (checkingUpdate) "检查中…" else "检查", style = TextStyle(color = theme.subColor, fontSize = 14.sp))
                 }
@@ -409,185 +409,3 @@ private data class UpdateDialog(
     val message: String,
     val url: String?
 )
-
-
-@Composable
-private fun UpdateAlertDialog(
-    theme: GlassTheme,
-    title: String,
-    message: String,
-    hasUpdate: Boolean,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit
-) {
-    val shape = RoundedCornerShape(30.dp)
-    val dividerColor = if (theme.isLight) Color(0x1A000000) else Color(0x1FFFFFFF)
-    val topColor = theme.surfaceColor.copy(alpha = 0.98f)
-    val bottomColor = lerpColor(
-        theme.surfaceColor,
-        theme.accent,
-        if (theme.isLight) 0.06f else 0.12f
-    ).copy(alpha = 0.98f)
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 28.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .dropShadow(shape) {
-                        radius = 30.dp.toPx()
-                        offset = Offset(0f, 12.dp.toPx())
-                        color = Color.Black
-                        alpha = if (theme.isLight) 0.18f else 0.45f
-                    }
-                    .clip(shape)
-                    .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
-                    .border(
-                        1.dp,
-                        if (theme.isLight) Color.White.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f),
-                        shape
-                    )
-                    .padding(top = 26.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    Modifier
-                        .size(58.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(theme.accent.copy(alpha = if (theme.isLight) 0.14f else 0.24f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    BasicText(
-                        if (hasUpdate) "↓" else "✓",
-                        style = TextStyle(
-                            color = theme.accent,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                BasicText(
-                    title,
-                    style = TextStyle(
-                        color = theme.contentColor,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                )
-                Spacer(Modifier.height(8.dp))
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 200.dp)
-                        .padding(horizontal = 24.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    BasicText(
-                        message,
-                        modifier = Modifier.fillMaxWidth(),
-                        style = TextStyle(
-                            color = theme.subColor,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    )
-                }
-                Spacer(Modifier.height(22.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(0.5.dp)
-                        .background(dividerColor)
-                )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (hasUpdate) {
-                        AlertDialogButton(
-                            text = "稍后",
-                            color = theme.subColor,
-                            modifier = Modifier.weight(1f)
-                        ) { onDismiss() }
-                        Box(
-                            Modifier
-                                .width(0.5.dp)
-                                .height(24.dp)
-                                .background(dividerColor)
-                        )
-                        AlertDialogButton(
-                            text = "前往下载",
-                            color = theme.accent,
-                            bold = true,
-                            modifier = Modifier.weight(1f)
-                        ) { onConfirm() }
-                    } else {
-                        AlertDialogButton(
-                            text = "好的",
-                            color = theme.accent,
-                            bold = true,
-                            modifier = Modifier.weight(1f)
-                        ) { onDismiss() }
-                    }
-                }
-            }
-        }
-    }
-}
-
-
-@Composable
-private fun AlertDialogButton(
-    text: String,
-    color: Color,
-    modifier: Modifier = Modifier,
-    bold: Boolean = false,
-    onClick: () -> Unit
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
-        label = "alertButtonScale"
-    )
-    val haptics = LocalHapticFeedback.current
-    Box(
-        modifier
-            .fillMaxHeight()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .background(if (pressed) color.copy(alpha = 0.12f) else Color.Transparent)
-            .clickable(
-                interactionSource = interaction,
-                indication = null
-            ) {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        BasicText(
-            text,
-            style = TextStyle(
-                color = color,
-                fontSize = 16.sp,
-                fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium
-            )
-        )
-    }
-}
