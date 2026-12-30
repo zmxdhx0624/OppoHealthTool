@@ -59,7 +59,7 @@ fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 BasicText("模块信息", style = TextStyle(color = theme.subColor, fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 InfoRow("框架 API", "102", theme.contentColor, theme.subColor)
-                InfoRow("模块版本", "1.0.9", theme.contentColor, theme.subColor)
+                InfoRow("模块版本", "1.0.10", theme.contentColor, theme.subColor)
                 InfoRow("作用域", "OPPO 健康 / ColorOS 时钟", theme.contentColor, theme.subColor)
                 InfoRow("热重载", "支持", theme.contentColor, theme.subColor)
             }
@@ -139,7 +139,7 @@ private fun WorkingCard(theme: GlassTheme, activated: Boolean) {
             )
             Spacer(Modifier.height(4.dp))
             BasicText(
-                if (activated) "版本：1.0.9 · API 102"
+                if (activated) "版本：1.0.10 · API 102"
                 else "请在 LSPosed 管理器中勾选启用本模块",
                 style = TextStyle(color = subtitleColor, fontSize = 13.sp)
             )
