@@ -204,8 +204,8 @@ fun AppRoot() {
             return@LaunchedEffect
         }
         val currentVersion = try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.10"
-        } catch (_: Throwable) { "1.0.10" }
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.1.0"
+        } catch (_: Throwable) { "1.1.0" }
         val result = withContext(Dispatchers.IO) { UpdateChecker.fetchLatest() }
         result.onSuccess { info ->
             if (UpdateChecker.isNewer(info.version, currentVersion)) {
