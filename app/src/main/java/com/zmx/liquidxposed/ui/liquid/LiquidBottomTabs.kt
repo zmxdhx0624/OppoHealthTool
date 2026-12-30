@@ -69,8 +69,8 @@ fun LiquidBottomTabs(
     content: @Composable RowScope.() -> Unit
 ) {
     val containerColor =
-        if (isLightTheme) Color.Black.copy(0.09f)
-        else Color.White.copy(0.08f)
+        if (isLightTheme) Color.Black.copy(0.045f)
+        else Color.White.copy(0.04f)
 
     BoxWithConstraints(
         modifier,
@@ -200,12 +200,12 @@ fun LiquidBottomTabs(
                         backdrop = backdrop,
                         shape = { Capsule() },
                         effects = {
-                            blur(8f.dp.toPx())
-                            lens(24f.dp.toPx(), 24f.dp.toPx())
+                            blur(4f.dp.toPx())
+                            lens(12f.dp.toPx(), 12f.dp.toPx())
                         },
                         shadow = null,
                         highlight = {
-                            Highlight.Default.copy(alpha = 0.35f)
+                            Highlight.Default.copy(alpha = 0.175f)
                         },
                         onDrawSurface = {
                             drawRoundRect(
@@ -239,12 +239,12 @@ fun LiquidBottomTabs(
                         backdrop = backdrop,
                         shape = { Capsule() },
                         effects = {
-                            blur(6f.dp.toPx())
-                            lens(18f.dp.toPx(), 18f.dp.toPx())
+                            blur(3f.dp.toPx())
+                            lens(9f.dp.toPx(), 9f.dp.toPx())
                         },
                         shadow = null,
                         highlight = {
-                            Highlight.Default.copy(alpha = if (isLightTheme) 0.55f else 0.35f)
+                            Highlight.Default.copy(alpha = if (isLightTheme) 0.275f else 0.175f)
                         },
                         onDrawSurface = {
                             val progress = dampedDragAnimation.pressProgress
@@ -252,21 +252,21 @@ fun LiquidBottomTabs(
                             if (isLightTheme) {
                                 // 浅色白底：淡墨色液态玻璃表面 + 柔和深色描边，保证选中水滴清晰可见
                                 drawRoundRect(
-                                    color = Color(0xFF1C1C1E).copy(0.06f + 0.05f * progress),
+                                    color = Color(0xFF1C1C1E).copy(0.03f + 0.025f * progress),
                                     cornerRadius = corner
                                 )
                                 drawRoundRect(
-                                    color = Color(0xFF1C1C1E).copy(0.14f + 0.10f * progress),
+                                    color = Color(0xFF1C1C1E).copy(0.07f + 0.05f * progress),
                                     cornerRadius = corner,
                                     style = Stroke(width = 1f.dp.toPx())
                                 )
                             } else {
                                 drawRoundRect(
-                                    color = Color.White.copy(0.06f + 0.06f * progress),
+                                    color = Color.White.copy(0.03f + 0.03f * progress),
                                     cornerRadius = corner
                                 )
                                 drawRoundRect(
-                                    color = Color.White.copy(0.18f + 0.14f * progress),
+                                    color = Color.White.copy(0.09f + 0.07f * progress),
                                     cornerRadius = corner,
                                     style = Stroke(width = 1f.dp.toPx())
                                 )
