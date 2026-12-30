@@ -1,0 +1,227 @@
+package com.zmx.liquidxposed.ui
+
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawPlainBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.runtimeShaderEffect
+import com.zmx.liquidxposed.AppPrefs
+import com.zmx.liquidxposed.ModuleState
+import com.zmx.liquidxposed.ui.liquid.LiquidBottomTab
+import com.zmx.liquidxposed.ui.liquid.LiquidBottomTabs
+
+@Composable
+fun AppRoot() {
+    val context = LocalContext.current
+    val prefs = remember { AppPrefs.get(context) }
+
+    var verboseLog by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_VERBOSE_LOG, false)) }
+    var demoHook by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_DEMO_HOOK, true)) }
+    var wristTemp by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_WRIST_TEMP, true)) }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+
+    // 外观全部使用固定默认值：自动取色（Monet）、深色 OLED 纯黑、渐进式模糊、悬浮底栏与文字、首页状态卡
+    val isLight = !isSystemInDarkTheme()
+    val accent = AccentPalette.MONET
+    val contentColor = if (isLight) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
+    val subColor = if (isLight) Color(0xFF3A3A3C) else Color(0xFFAEAEB2)
+    val backgroundColor = if (isLight) Color(0xFFFFFFFF) else Color(0xFF000000)
+    val theme = GlassTheme(
+        isLight = isLight,
+        contentColor = contentColor,
+        subColor = subColor,
+        accent = accent,
+        surfaceColor = if (isLight) Color(0xFFFFFFFF) else Color(0xFF242424),
+        cornerRadius = 26.dp
+    )
+
+    fun persist(key: String, value: Any) {
+        prefs.edit().apply {
+            when (value) {
+                is Int -> putInt(key, value)
+                is Boolean -> putBoolean(key, value)
+                is String -> putString(key, value)
+            }
+        }.commit()
+        if (key == AppPrefs.KEY_WRIST_TEMP && value is Boolean) {
+            ModuleState.broadcastWristTemp(context, value)
+        }
+    }
+
+    val backdrop = rememberLayerBackdrop()
+    val pageBackdrop = rememberLayerBackdrop()
+    val barBackdrop = rememberCombinedBackdrop(backdrop, pageBackdrop)
+
+    val view = LocalView.current
+    val haptics = LocalHapticFeedback.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = isLight
+                isAppearanceLightNavigationBars = isLight
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        LiquidBackground(
+            Modifier
+                .layerBackdrop(backdrop)
+                .fillMaxSize(),
+            color = backgroundColor
+        )
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .layerBackdrop(pageBackdrop)
+                .statusBarsPadding()
+        ) {
+            // 底栏切页：横向丝滑过渡，快速连续点击时直接重定向到最终页，始终停在完整页面不会卡在中间
+            AnimatedContent(
+                targetState = selected,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    (
+                        slideInHorizontally(
+                            animationSpec = tween(340, easing = FastOutSlowInEasing)
+                        ) { width -> if (forward) width else -width } +
+                            fadeIn(tween(200, easing = FastOutSlowInEasing))
+                    ) togetherWith (
+                        slideOutHorizontally(
+                            animationSpec = tween(340, easing = FastOutSlowInEasing)
+                        ) { width -> if (forward) -width else width } +
+                            fadeOut(tween(200, easing = FastOutSlowInEasing))
+                    )
+                },
+                label = "pageSlide"
+            ) { page ->
+                when (page) {
+                    0 -> HomeScreen(
+                        backdrop = backdrop,
+                        theme = theme
+                    )
+                    1 -> FeatureScreen(
+                        backdrop = backdrop,
+                        theme = theme,
+                        wristTemp = wristTemp,
+                        onWristTemp = { v -> wristTemp = v; persist(AppPrefs.KEY_WRIST_TEMP, v) }
+                    )
+                    else -> SettingsScreen(
+                        backdrop = backdrop,
+                        theme = theme,
+                        verboseLog = verboseLog,
+                        demoHook = demoHook,
+                        onVerboseLog = { v -> verboseLog = v; persist(AppPrefs.KEY_VERBOSE_LOG, v) },
+                        onDemoHook = { v -> demoHook = v; persist(AppPrefs.KEY_DEMO_HOOK, v) }
+                    )
+                }
+            }
+        }
+
+        // 顶部：从状态栏边缘渐进模糊（只模糊，不叠加泛白色调）
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .drawPlainBackdrop(
+                    backdrop = barBackdrop,
+                    shape = { RectangleShape },
+                    effects = {
+                        blur(6.dp.toPx())
+                        runtimeShaderEffect("AlphaMaskTop", TOP_BLUR_SHADER, "content") {
+                            setFloatUniform("size", size.width, size.height)
+                        }
+                    }
+                )
+                .height(150.dp)
+        )
+
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 22.dp)
+        ) {
+            LiquidBottomTabs(
+                selectedTabIndex = { selected },
+                onTabSelected = { index ->
+                    if (index != selected) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selected = index
+                    }
+                },
+                backdrop = barBackdrop,
+                tabsCount = 3,
+                isLightTheme = isLight,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                LiquidBottomTab({ selected = 0 }) {
+                    TabGlyph(TabKind.HOME, contentColor)
+                    BasicText("首页", style = TextStyle(color = contentColor, fontSize = 12.sp))
+                }
+                LiquidBottomTab({ selected = 1 }) {
+                    TabGlyph(TabKind.FEATURE, contentColor)
+                    BasicText("功能", style = TextStyle(color = contentColor, fontSize = 12.sp))
+                }
+                LiquidBottomTab({ selected = 2 }) {
+                    TabGlyph(TabKind.SETTINGS, contentColor)
+                    BasicText("设置", style = TextStyle(color = contentColor, fontSize = 12.sp))
+                }
+            }
+        }
+    }
+}
+
+private const val TOP_BLUR_SHADER = """
+uniform shader content;
+
+uniform float2 size;
+
+half4 main(float2 coord) {
+    float blurAlpha = 1.0 - smoothstep(0.0, size.y * 0.78, coord.y);
+    return content.eval(coord) * blurAlpha;
+}
+"""

@@ -1,0 +1,29 @@
+package com.zmx.liquidxposed
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/**
+ * 本地配置存储：模块自身界面用，与注入到目标进程的 remote preferences 相互独立。
+ */
+object AppPrefs {
+    private const val NAME = "liquidxposed"
+
+    fun get(context: Context): SharedPreferences =
+        context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+
+    const val KEY_THEME_MODE = "theme_mode" // 0=跟随系统 1=浅色 2=深色
+    const val KEY_ACCENT = "accent" // blue / cyan / green / orange / sakura / purple
+    const val KEY_MONET_ENABLED = "monet_enabled"
+    const val KEY_COLOR_STYLE = "color_style" // tonalspot / vibrant / expressive / neutral
+    const val KEY_COLOR_STANDARD = "color_standard" // spec2025 / spec2021
+    const val KEY_PURE_BLACK = "pure_black"
+    const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
+    const val KEY_SHOW_LABELS = "show_labels"
+    const val KEY_FLOATING_BAR = "floating_bar"
+    const val KEY_SHOW_STATUS_CARD = "show_status_card"
+
+    const val KEY_VERBOSE_LOG = "feature_verbose_log"
+    const val KEY_DEMO_HOOK = "feature_demo_hook"
+    const val KEY_WRIST_TEMP = "feature_wrist_temp"
+}

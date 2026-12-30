@@ -1,0 +1,17 @@
+# Gradle / build outputs
+.gradle/
+.kotlin/
+build/
+**/build/
+
+# Local configuration & secrets
+local.properties
+keystore.properties
+*.jks
+*.keystore
+build_env.sh
+
+# IDE
+.idea/
+*.iml
+.DS_Store

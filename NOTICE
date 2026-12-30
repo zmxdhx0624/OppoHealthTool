@@ -1,0 +1,9 @@
+OppoHealthTool
+Copyright 2026 OppoHealthTool contributors
+
+This product includes software developed by Kyant0
+(AndroidLiquidGlass, https://github.com/Kyant0/AndroidLiquidGlass),
+licensed under the Apache License, Version 2.0.
+
+This product uses the libxposed API
+(https://github.com/libxposed/api), licensed under the Apache License, Version 2.0.
