@@ -235,38 +235,44 @@ fun LiquidBottomTabs(
                         shape = Capsule()
                         clip = true
                     }
-                    .drawBehind {
-                        val progress = dampedDragAnimation.pressProgress
-                        val corner = CornerRadius(size.height / 2f)
-                        if (isLightTheme) {
-                            // 浅色白底：用淡墨色玻璃 + 柔和深色描边，保证选中水滴清晰可见
-                            drawRoundRect(
-                                color = Color(0xFF1C1C1E).copy(0.09f + 0.05f * progress),
-                                cornerRadius = corner
-                            )
-                            drawRoundRect(
-                                color = Color(0xFF1C1C1E).copy(0.12f + 0.10f * progress),
-                                cornerRadius = corner,
-                                style = Stroke(width = 1f.dp.toPx())
-                            )
-                        } else {
-                            drawRoundRect(
-                                color = Color.White.copy(0.05f),
-                                cornerRadius = corner
-                            )
-                            if (progress > 0f) {
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { Capsule() },
+                        effects = {
+                            blur(6f.dp.toPx())
+                            lens(18f.dp.toPx(), 18f.dp.toPx())
+                        },
+                        shadow = null,
+                        highlight = {
+                            Highlight.Default.copy(alpha = if (isLightTheme) 0.55f else 0.35f)
+                        },
+                        onDrawSurface = {
+                            val progress = dampedDragAnimation.pressProgress
+                            val corner = CornerRadius(size.height / 2f)
+                            if (isLightTheme) {
+                                // 浅色白底：淡墨色液态玻璃表面 + 柔和深色描边，保证选中水滴清晰可见
                                 drawRoundRect(
-                                    color = Color.White.copy(0.06f * progress),
+                                    color = Color(0xFF1C1C1E).copy(0.06f + 0.05f * progress),
                                     cornerRadius = corner
                                 )
+                                drawRoundRect(
+                                    color = Color(0xFF1C1C1E).copy(0.14f + 0.10f * progress),
+                                    cornerRadius = corner,
+                                    style = Stroke(width = 1f.dp.toPx())
+                                )
+                            } else {
+                                drawRoundRect(
+                                    color = Color.White.copy(0.06f + 0.06f * progress),
+                                    cornerRadius = corner
+                                )
+                                drawRoundRect(
+                                    color = Color.White.copy(0.18f + 0.14f * progress),
+                                    cornerRadius = corner,
+                                    style = Stroke(width = 1f.dp.toPx())
+                                )
                             }
-                            drawRoundRect(
-                                color = Color.White.copy(0.16f + 0.14f * progress),
-                                cornerRadius = corner,
-                                style = Stroke(width = 1f.dp.toPx())
-                            )
                         }
-                    }
+                    )
                     .height(56f.dp)
                     .fillMaxWidth(1f / tabsCount)
             )
