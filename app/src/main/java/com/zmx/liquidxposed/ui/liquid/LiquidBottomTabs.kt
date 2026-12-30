@@ -205,7 +205,7 @@ fun LiquidBottomTabs(
                         },
                         shadow = null,
                         highlight = {
-                            Highlight.Default.copy(alpha = 0.175f)
+                            Highlight.Default.copy(alpha = 0.55f)
                         },
                         onDrawSurface = {
                             drawRoundRect(
@@ -244,7 +244,7 @@ fun LiquidBottomTabs(
                         },
                         shadow = null,
                         highlight = {
-                            Highlight.Default.copy(alpha = if (isLightTheme) 0.275f else 0.175f)
+                            Highlight.Default.copy(alpha = if (isLightTheme) 0.65f else 0.50f)
                         },
                         onDrawSurface = {
                             val progress = dampedDragAnimation.pressProgress
@@ -256,7 +256,7 @@ fun LiquidBottomTabs(
                                     cornerRadius = corner
                                 )
                                 drawRoundRect(
-                                    color = Color(0xFF1C1C1E).copy(0.07f + 0.05f * progress),
+                                    color = Color(0xFF1C1C1E).copy(0.16f + 0.08f * progress),
                                     cornerRadius = corner,
                                     style = Stroke(width = 1f.dp.toPx())
                                 )
@@ -266,7 +266,7 @@ fun LiquidBottomTabs(
                                     cornerRadius = corner
                                 )
                                 drawRoundRect(
-                                    color = Color.White.copy(0.09f + 0.07f * progress),
+                                    color = Color.White.copy(0.22f + 0.12f * progress),
                                     cornerRadius = corner,
                                     style = Stroke(width = 1f.dp.toPx())
                                 )
