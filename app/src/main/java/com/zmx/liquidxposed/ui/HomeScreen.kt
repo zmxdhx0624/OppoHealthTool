@@ -59,6 +59,23 @@ fun HomeScreen(
     wristBase: Int,
     wristDate: Int
 ) {
+    val wristDiff = if (wristCurrent > 0 && wristBase > 0) wristCurrent - wristBase else null
+    val wristDetail = when {
+        wristCurrent <= 0 -> "暂无数据"
+        wristBase > 0 -> String.format(java.util.Locale.CHINA, "基线 %.2f℃", wristBase / 100f)
+        else -> "暂无基线"
+    }
+    val wristDiffText = when {
+        wristDiff == null -> ""
+        wristDiff > 0 -> String.format(java.util.Locale.CHINA, "较基线上升 %.2f℃", wristDiff / 100f)
+        wristDiff < 0 -> String.format(java.util.Locale.CHINA, "较基线下降 %.2f℃", -wristDiff / 100f)
+        else -> "与基线持平"
+    }
+    val wristDetailColor = when {
+        wristDiff == null || wristDiff == 0 -> theme.subColor
+        wristDiff > 0 -> Color(0xFFFF9F0A)
+        else -> Color(0xFF0A84FF)
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -111,9 +128,11 @@ fun HomeScreen(
                     title = "手腕温度",
                     value = if (wristCurrent > 0) String.format(java.util.Locale.CHINA, "%.2f℃", wristCurrent / 100f)
                     else "--℃",
-                    detail = if (wristCurrent > 0) {
-                        formatWristDate(wristDate).ifBlank { "最近记录" }
-                    } else "暂无数据",
+                    detail = wristDetail,
+                    detailColor = theme.subColor,
+                    footnote = wristDiffText,
+                    footnoteColor = wristDetailColor,
+                    caption = if (wristCurrent > 0) formatWristDate(wristDate) else "",
                     accent = theme.accent
                 )
             }
@@ -124,7 +143,7 @@ fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 BasicText("模块信息", style = TextStyle(color = theme.subColor, fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 InfoRow("框架 API", "102", theme.contentColor, theme.subColor)
-                InfoRow("模块版本", "1.1.1", theme.contentColor, theme.subColor)
+                InfoRow("模块版本", "1.1.2", theme.contentColor, theme.subColor)
                 InfoRow("作用域", "OPPO 健康 / ColorOS 时钟", theme.contentColor, theme.subColor)
                 InfoRow("热重载", "支持", theme.contentColor, theme.subColor)
             }
@@ -279,7 +298,11 @@ private fun StatusCard(
     title: String,
     value: String,
     detail: String,
-    accent: Color
+    accent: Color,
+    detailColor: Color? = null,
+    footnote: String = "",
+    footnoteColor: Color? = null,
+    caption: String = ""
 ) {
     GlassCard(
         theme = theme,
@@ -306,6 +329,17 @@ private fun StatusCard(
                         fontWeight = FontWeight.Medium
                     )
                 )
+                if (caption.isNotBlank()) {
+                    Spacer(Modifier.weight(1f))
+                    BasicText(
+                        caption,
+                        style = TextStyle(
+                            color = theme.subColor.copy(alpha = 0.72f),
+                            fontSize = 10.sp
+                        ),
+                        maxLines = 1
+                    )
+                }
             }
             Column {
                 BasicText(
@@ -320,9 +354,25 @@ private fun StatusCard(
                 Spacer(Modifier.height(4.dp))
                 BasicText(
                     detail,
-                    style = TextStyle(color = theme.subColor, fontSize = 11.sp),
+                    style = TextStyle(
+                        color = detailColor ?: theme.subColor,
+                        fontSize = 11.sp,
+                        fontWeight = if (detailColor != null) FontWeight.SemiBold else FontWeight.Normal
+                    ),
                     maxLines = 1
                 )
+                if (footnote.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    BasicText(
+                        footnote,
+                        style = TextStyle(
+                            color = footnoteColor ?: theme.subColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -411,7 +461,7 @@ private fun WorkingCard(theme: GlassTheme, activated: Boolean) {
                 )
                 Spacer(Modifier.height(4.dp))
                 BasicText(
-                    if (activated) "版本：1.1.1 · API 102"
+                    if (activated) "版本：1.1.2 · API 102"
                     else "请在 LSPosed 管理器中勾选启用本模块",
                     style = TextStyle(color = subtitleColor, fontSize = 13.sp)
                 )
