@@ -1,5 +1,8 @@
 package com.zmx.liquidxposed.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,9 +20,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -29,6 +41,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,7 +52,12 @@ import com.kyant.backdrop.Backdrop
 fun HomeScreen(
     backdrop: Backdrop,
     theme: GlassTheme,
-    activated: Boolean
+    activated: Boolean,
+    sleepKnown: Boolean,
+    sleeping: Boolean,
+    wristCurrent: Int,
+    wristBase: Int,
+    wristDate: Int
 ) {
     Column(
         Modifier
@@ -55,11 +74,57 @@ fun HomeScreen(
         WorkingCard(theme, activated)
 
         Spacer(Modifier.height(14.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Tilt3DContainer(
+                modifier = Modifier.weight(1f).height(132.dp),
+                shape = RoundedCornerShape(theme.cornerRadius),
+                isLight = theme.isLight
+            ) {
+                StatusCard(
+                    theme = theme,
+                    modifier = Modifier.fillMaxSize(),
+                    title = "睡眠状态",
+                    value = when {
+                        !sleepKnown -> "未知"
+                        sleeping -> "睡眠中"
+                        else -> "清醒"
+                    },
+                    detail = when {
+                        !sleepKnown -> "等待同步"
+                        sleeping -> "正在监测睡眠"
+                        else -> "当前未入睡"
+                    },
+                    accent = if (sleeping) theme.accent else theme.subColor
+                )
+            }
+            Tilt3DContainer(
+                modifier = Modifier.weight(1f).height(132.dp),
+                shape = RoundedCornerShape(theme.cornerRadius),
+                isLight = theme.isLight
+            ) {
+                StatusCard(
+                    theme = theme,
+                    modifier = Modifier.fillMaxSize(),
+                    title = "手腕温度",
+                    value = if (wristCurrent > 0) String.format(java.util.Locale.CHINA, "%.2f℃", wristCurrent / 100f)
+                    else "--℃",
+                    detail = if (wristCurrent > 0) {
+                        formatWristDate(wristDate).ifBlank { "最近记录" }
+                    } else "暂无数据",
+                    accent = theme.accent
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
         GlassCard(theme) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 BasicText("模块信息", style = TextStyle(color = theme.subColor, fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 InfoRow("框架 API", "102", theme.contentColor, theme.subColor)
-                InfoRow("模块版本", "1.1.0", theme.contentColor, theme.subColor)
+                InfoRow("模块版本", "1.1.1", theme.contentColor, theme.subColor)
                 InfoRow("作用域", "OPPO 健康 / ColorOS 时钟", theme.contentColor, theme.subColor)
                 InfoRow("热重载", "支持", theme.contentColor, theme.subColor)
             }
@@ -67,6 +132,207 @@ fun HomeScreen(
 
         Spacer(Modifier.height(28.dp))
     }
+}
+
+@Composable
+private fun Tilt3DContainer(
+    modifier: Modifier,
+    shape: Shape,
+    isLight: Boolean,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit
+) {
+    var tiltX by remember { mutableFloatStateOf(0f) }
+    var tiltY by remember { mutableFloatStateOf(0f) }
+    var pressed by remember { mutableStateOf(false) }
+    val animatedTiltX by animateFloatAsState(
+        targetValue = tiltX,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        label = "tiltX"
+    )
+    val animatedTiltY by animateFloatAsState(
+        targetValue = tiltY,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        label = "tiltY"
+    )
+    val pressAmount by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = tween(180),
+        label = "sheen"
+    )
+    val cardScale by animateFloatAsState(
+        targetValue = if (pressed) 1.035f else 1f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 560f),
+        label = "tiltScale"
+    )
+    val cardElevation by animateFloatAsState(
+        targetValue = if (pressed) 22f else 0f,
+        animationSpec = tween(180),
+        label = "tiltElevation"
+    )
+    Box(
+        modifier
+            .graphicsLayer {
+                rotationX = animatedTiltX
+                rotationY = animatedTiltY
+                scaleX = cardScale
+                scaleY = cardScale
+                cameraDistance = 8.5f * density
+                transformOrigin = TransformOrigin.Center
+                this.shape = shape
+                shadowElevation = cardElevation * density
+            }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val position = event.changes.firstOrNull()?.position
+                        when (event.type) {
+                            PointerEventType.Press -> {
+                                pressed = true
+                                if (position != null && size.width > 0 && size.height > 0) {
+                                    val nx = ((position.x / size.width) * 2f - 1f).coerceIn(-1f, 1f)
+                                    val ny = ((position.y / size.height) * 2f - 1f).coerceIn(-1f, 1f)
+                                    tiltY = nx * 15f
+                                    tiltX = -ny * 15f
+                                }
+                            }
+                            PointerEventType.Move -> {
+                                if (pressed && position != null && size.width > 0 && size.height > 0) {
+                                    val nx = ((position.x / size.width) * 2f - 1f).coerceIn(-1f, 1f)
+                                    val ny = ((position.y / size.height) * 2f - 1f).coerceIn(-1f, 1f)
+                                    tiltY = nx * 15f
+                                    tiltX = -ny * 15f
+                                }
+                            }
+                            PointerEventType.Release -> {
+                                pressed = false
+                                tiltX = 0f
+                                tiltY = 0f
+                            }
+                            else -> {
+                                if (event.type != PointerEventType.Press && event.changes.none { it.pressed }) {
+                                    pressed = false
+                                    tiltX = 0f
+                                    tiltY = 0f
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
+        content()
+        Canvas(
+            Modifier
+                .matchParentSize()
+                .clip(shape)
+        ) {
+            if (pressAmount <= 0.001f) return@Canvas
+            val nx = (animatedTiltY / 15f).coerceIn(-1f, 1f)
+            val ny = (animatedTiltX / 15f).coerceIn(-1f, 1f)
+            val cx = size.width * (0.5f + nx * 0.40f)
+            val cy = size.height * (0.5f - ny * 0.40f)
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = (if (isLight) 0.72f else 0.36f) * pressAmount),
+                        Color.White.copy(alpha = (if (isLight) 0.22f else 0.10f) * pressAmount),
+                        Color.White.copy(alpha = 0f)
+                    ),
+                    center = Offset(cx, cy),
+                    radius = size.maxDimension * 0.86f
+                )
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = (if (isLight) 0.55f else 0.26f) * pressAmount),
+                        Color.White.copy(alpha = 0f)
+                    ),
+                    center = Offset(cx, cy),
+                    radius = size.maxDimension * 0.34f
+                )
+            )
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.Black.copy(alpha = (if (isLight) 0.16f else 0.46f) * pressAmount)
+                    ),
+                    start = Offset(cx, cy),
+                    end = Offset(size.width * 1.32f, size.height * 1.32f)
+                )
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = (if (isLight) 0.55f else 0.28f) * pressAmount),
+                cornerRadius = CornerRadius(26.dp.toPx()),
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(
+    theme: GlassTheme,
+    modifier: Modifier = Modifier,
+    title: String,
+    value: String,
+    detail: String,
+    accent: Color
+) {
+    GlassCard(
+        theme = theme,
+        modifier = modifier,
+        contentPadding = 16.dp
+    ) {
+        Column(
+            Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(accent)
+                )
+                Spacer(Modifier.size(7.dp))
+                BasicText(
+                    title,
+                    style = TextStyle(
+                        color = theme.subColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                )
+            }
+            Column {
+                BasicText(
+                    value,
+                    style = TextStyle(
+                        color = theme.contentColor,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(4.dp))
+                BasicText(
+                    detail,
+                    style = TextStyle(color = theme.subColor, fontSize = 11.sp),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+private fun formatWristDate(date: Int): String {
+    if (date in 19000101..29991231) {
+        return String.format(java.util.Locale.CHINA, "%d月%d日", (date / 100) % 100, date % 100)
+    }
+    return ""
 }
 
 @Composable
@@ -111,45 +377,52 @@ private fun WorkingCard(theme: GlassTheme, activated: Boolean) {
         activated -> lerpColor(accent, Color.Black, 0.68f)
         else -> Color(0xFF2B1A00)
     }
-    Box(
-        Modifier
+    Tilt3DContainer(
+        modifier = Modifier
             .fillMaxWidth()
-            .height(200.dp)
-            .clip(shape)
-            .background(Brush.linearGradient(colors = gradientColors))
-            .padding(20.dp)
+            .height(200.dp),
+        shape = shape,
+        isLight = light
     ) {
         Box(
             Modifier
-                .align(Alignment.TopStart)
-                .clip(RoundedCornerShape(50))
-                .background(statusColor)
-                .padding(horizontal = 10.dp, vertical = 3.dp)
+                .fillMaxSize()
+                .clip(shape)
+                .background(Brush.linearGradient(colors = gradientColors))
+                .padding(20.dp)
         ) {
-            BasicText(
-                if (activated) "LSPosed" else "未激活",
-                style = TextStyle(color = badgeTextColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .clip(RoundedCornerShape(50))
+                    .background(statusColor)
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                BasicText(
+                    if (activated) "LSPosed" else "未激活",
+                    style = TextStyle(color = badgeTextColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                )
+            }
+
+            Column(Modifier.align(Alignment.BottomStart)) {
+                BasicText(
+                    if (activated) "工作中" else "未激活",
+                    style = TextStyle(color = titleColor, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                )
+                Spacer(Modifier.height(4.dp))
+                BasicText(
+                    if (activated) "版本：1.1.1 · API 102"
+                    else "请在 LSPosed 管理器中勾选启用本模块",
+                    style = TextStyle(color = subtitleColor, fontSize = 13.sp)
+                )
+            }
+
+            StatusRing(
+                modifier = Modifier.align(Alignment.CenterEnd).size(128.dp),
+                activated = activated,
+                color = statusColor
             )
         }
-
-        Column(Modifier.align(Alignment.BottomStart)) {
-            BasicText(
-                if (activated) "工作中" else "未激活",
-                style = TextStyle(color = titleColor, fontSize = 38.sp, fontWeight = FontWeight.Bold)
-            )
-            Spacer(Modifier.height(4.dp))
-            BasicText(
-                if (activated) "版本：1.1.0 · API 102"
-                else "请在 LSPosed 管理器中勾选启用本模块",
-                style = TextStyle(color = subtitleColor, fontSize = 13.sp)
-            )
-        }
-
-        StatusRing(
-            modifier = Modifier.align(Alignment.CenterEnd).size(128.dp),
-            activated = activated,
-            color = statusColor
-        )
     }
 }
 

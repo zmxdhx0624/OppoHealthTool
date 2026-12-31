@@ -45,6 +45,7 @@ internal object ClockAlarmHook {
                             putLong(ClockAlarmBridge.KEY_ALARM_ID, 0L)
                         }
                     }
+                    ScopeRestartHook.register(ctx.applicationContext ?: ctx)
                     val extras = chain.getArg(2) as? Bundle
                     val hour = extras?.getInt(ClockAlarmBridge.KEY_HOUR, 7) ?: 7
                     val minute = extras?.getInt(ClockAlarmBridge.KEY_MINUTE, 0) ?: 0

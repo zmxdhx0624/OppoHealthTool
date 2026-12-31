@@ -5,7 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
 import android.util.Log
 import io.github.libxposed.api.XposedModule
 import java.text.SimpleDateFormat
@@ -38,6 +42,7 @@ internal object SleepWakeHook {
     private const val KEY_SNORE_START_AT = "snore_last_start_at"
     private const val KEY_SNORE_SM_HANDLED = "snore_sm_handled"
     private const val KEY_SNORE_SM_START_AT = "snore_sm_start_at"
+    private const val KEY_SM_SLEEPING = "sleep_mode_sleeping"
     private const val LEAD_MS = 10 * 60 * 1000L // 睡眠状态检测确认延迟约 10 分钟
     private const val ALARM_LABEL = "睡眠唤醒"
     private const val SLEEP_MODE_ALARM_LABEL = "睡眠唤醒"
@@ -48,14 +53,23 @@ internal object SleepWakeHook {
     private const val ACTION_SLEEP_WAKEUP = "action_broadcast_device_sleep_wakeup"
     private const val SLEEP_MODE_MANAGER = "com.heytap.device.sleep.o"
     private const val SLEEP_MODEL_SETTINGS = "com.heytap.databaseengine.model.SleepModelSettings"
+    private const val SLEEP_SETTINGS_URI = "content://com.oplus.appplatform.settings/secure"
+    private const val KEY_SLEEP_BEGIN_SETTING = "heytap_health_sleep_begin"
+    private const val STATE_POLL_INTERVAL_MS = 5_000L
 
     private var appContext: Context? = null
     private var prefs: SharedPreferences? = null
+    @Volatile private var handleEvents = true
+    @Volatile private var handleSleepModeEvents = true
+    private var stateWatcherStarted = false
+    private var lastObservedState: Long? = null
+    private var stateReadFailureLogged = false
     @Volatile private var wakeEnabled = true
     @Volatile private var sleepModeAlarm = false
     @Volatile private var wakeMinutes = 450
     @Volatile private var snoreEnabled = false
     @Volatile private var snoreSleepMode = false
+    @Volatile private var sleepModeSleeping = false
     @Volatile private var configStarted = false
     private var targetClassLoader: ClassLoader? = null
     private var logFn: (String) -> Unit = {}
@@ -78,6 +92,7 @@ internal object SleepWakeHook {
         getMinutes: () -> Int,
         isSnoreEnabled: () -> Boolean = { false },
         isSnoreSleepModeEnabled: () -> Boolean = { false },
+        processName: String = "",
         log: (String) -> Unit
     ) {
         logFn = log
@@ -87,6 +102,8 @@ internal object SleepWakeHook {
         initialSnoreEnabled = isSnoreEnabled
         initialSnoreSleepMode = isSnoreSleepModeEnabled
         targetClassLoader = cl
+        handleEvents = processName.isEmpty() || processName == "com.heytap.health"
+        handleSleepModeEvents = processName.isEmpty() || processName == "com.heytap.health:transport"
 
         // 定时唤醒：OPPO 健康自身的手表睡眠状态广播接收器
         try {
@@ -98,11 +115,20 @@ internal object SleepWakeHook {
             )
             module.hook(onReceive).intercept { chain ->
                 val result = chain.proceed()
+                if (!handleEvents) return@intercept result
                 try {
                     val context = chain.getArg(0) as? Context
                     val intent = chain.getArg(1) as? Intent
-                    when (intent?.action) {
-                        ACTION_FALL_ASLEEP -> context?.let { onFallAsleep(it) }
+                    val action = intent?.action
+                    if (action == ACTION_FALL_ASLEEP || action == ACTION_SLEEP_WAKEUP) {
+                        log("WatchSleepState event: $action")
+                    }
+                    when (action) {
+                        ACTION_FALL_ASLEEP -> if (context != null) {
+                            val confirmedAt = readSleepState(context)?.takeIf { it > 0L }
+                                ?: System.currentTimeMillis()
+                            onFallAsleep(context, confirmedAt, "sleep_state_broadcast")
+                        }
                         ACTION_SLEEP_WAKEUP -> context?.let { onWakeUp(it) }
                     }
                 } catch (t: Throwable) {
@@ -116,6 +142,11 @@ internal object SleepWakeHook {
             log("hook WatchSleepState receiver failed: $t")
         }
 
+        if (handleEvents) {
+            ensureConfigSafe(cl)
+            startSleepStateWatcher(cl)
+        }
+
         // 定时睡眠闹钟：OPPO 健康 SleepModeManager 处理手表睡眠模式消息
         try {
             val managerClass = Class.forName(SLEEP_MODE_MANAGER, false, cl)
@@ -125,6 +156,7 @@ internal object SleepWakeHook {
             } ?: throw NoSuchMethodException("SleepModeManager.c(SleepModelSettings)")
             module.hook(method).intercept { chain ->
                 try {
+                    if (!handleSleepModeEvents) return@intercept chain.proceed()
                     val setting = chain.getArg(0)
                     val startNow = setting?.javaClass?.getMethod("isStartNow")
                         ?.invoke(setting) as? Boolean ?: false
@@ -161,6 +193,7 @@ internal object SleepWakeHook {
             wakeMinutes = try { initialMinutes() } catch (_: Throwable) { 450 }
             snoreEnabled = try { initialSnoreEnabled() } catch (_: Throwable) { false }
             snoreSleepMode = try { initialSnoreSleepMode() } catch (_: Throwable) { false }
+            sleepModeSleeping = readSleepModeSleepingFile(app) ?: sp.getBoolean(KEY_SM_SLEEPING, false)
 
             try {
                 val receiver = object : BroadcastReceiver() {
@@ -193,6 +226,7 @@ internal object SleepWakeHook {
                                     "sleepMode=$sleepModeAlarm, duration=${wakeMinutes}min, " +
                                     "snore=$snoreEnabled, snoreSleepMode=$snoreSleepMode"
                             )
+                            StatusBridge.notifyStatus(app)
                         }
                     }
                 }
@@ -229,36 +263,204 @@ internal object SleepWakeHook {
                 "sleep hook ready: wake=$wakeEnabled, sleepMode=$sleepModeAlarm, " +
                     "duration=${wakeMinutes}min, snore=$snoreEnabled, snoreSleepMode=$snoreSleepMode"
             )
+            if (handleEvents) {
+                targetClassLoader?.let { StatusBridge.install(app, it, ::log) }
+            }
         }
     }
 
-    /** 定时唤醒 / 自动检测鼾声：OPPO 健康 WatchSleepState 收到「设备入睡」广播 */
-    private fun onFallAsleep(context: Context) {
+    private fun ensureConfigSafe(cl: ClassLoader) {
+        if (configStarted) return
+        try {
+            val ctx = resolveContext(cl) ?: return
+            ensureConfig(ctx)
+        } catch (t: Throwable) {
+            log("sleep state init failed: $t")
+        }
+    }
+
+    private fun startSleepStateWatcher(cl: ClassLoader) {
+        synchronized(lock) {
+            if (stateWatcherStarted) return
+            stateWatcherStarted = true
+        }
+        val thread = HandlerThread("OppoHealthSleepStateWatcher").apply { start() }
+        val handler = Handler(thread.looper)
+        var attempts = 0
+        val task = object : Runnable {
+            override fun run() {
+                var done = false
+                try {
+                    val ctx = resolveContext(cl)
+                    if (ctx != null) {
+                        ensureConfigSafe(cl)
+                        val state = readSleepState(ctx)
+                        if (state != null) {
+                            onPolledSleepState(ctx, state)
+                            done = true
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+                attempts++
+                if (!done && attempts < 12) {
+                    handler.postDelayed(this, STATE_POLL_INTERVAL_MS)
+                } else if (!done) {
+                    log("sleep state startup check skipped: state unavailable")
+                }
+            }
+        }
+        handler.post(task)
+        log("sleep state startup check started")
+    }
+
+    fun currentSleepState(context: Context): Boolean? {
+        val state = readSleepState(context) ?: return null
+        return when {
+            state > 0L -> true
+            state == -1L -> false
+            else -> null
+        }
+    }
+
+    fun currentDisplaySleepState(context: Context): Boolean? {
+        val scheme1Active = wakeEnabled || snoreEnabled
+        val scheme2Active = sleepModeAlarm || snoreSleepMode
+        val scheme2Sleeping = readSleepModeSleepingFile(context) ?: sleepModeSleeping
+        return when {
+            scheme1Active && scheme2Active -> {
+                val s1 = currentSleepState(context)
+                when {
+                    s1 == true || scheme2Sleeping -> true
+                    s1 == false || scheme2Sleeping -> false
+                    else -> null
+                }
+            }
+            scheme2Active -> scheme2Sleeping
+            scheme1Active -> currentSleepState(context)
+            else -> currentSleepState(context)
+        }
+    }
+
+    private fun sleepModeStateFile(context: Context): java.io.File {
+        val app = context.applicationContext ?: context
+        return java.io.File(app.filesDir, "oppohealthtool_sleep_mode_state")
+    }
+
+    private fun readSleepModeSleepingFile(context: Context): Boolean? {
+        try {
+            val file = sleepModeStateFile(context)
+            if (file.exists()) {
+                val text = file.readText().trim()
+                if (text == "1") return true
+                if (text == "0") return false
+            }
+        } catch (_: Throwable) {
+        }
+        return null
+    }
+
+    private fun writeSleepModeSleeping(context: Context, sleeping: Boolean) {
+        sleepModeSleeping = sleeping
+        try {
+            val file = sleepModeStateFile(context)
+            val tmp = java.io.File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(if (sleeping) "1" else "0")
+            if (!tmp.renameTo(file)) {
+                file.writeText(if (sleeping) "1" else "0")
+                tmp.delete()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun readSleepState(context: Context): Long? {
+        val uri = Uri.parse(SLEEP_SETTINGS_URI)
+        val resolver = context.contentResolver
+        try {
+            val bundle = resolver.call(uri, "GET_secure", KEY_SLEEP_BEGIN_SETTING, Bundle())
+            parseSleepValue(bundle?.getString("value"))?.let { return it }
+        } catch (_: Throwable) {
+        }
+        try {
+            resolver.query(uri, arrayOf("name", "value"), null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                val valueIndex = cursor.getColumnIndex("value")
+                if (nameIndex >= 0 && valueIndex >= 0) {
+                    while (cursor.moveToNext()) {
+                        if (cursor.getString(nameIndex) == KEY_SLEEP_BEGIN_SETTING) {
+                            return parseSleepValue(cursor.getString(valueIndex))
+                        }
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            if (!stateReadFailureLogged) {
+                stateReadFailureLogged = true
+                log("sleep state read failed: $t")
+            }
+        }
+        return null
+    }
+
+    private fun parseSleepValue(value: String?): Long? =
+        value?.trim()?.toLongOrNull()
+
+    private fun onPolledSleepState(context: Context, state: Long) {
+        val previous = synchronized(lock) {
+            val old = lastObservedState
+            lastObservedState = state
+            old
+        }
+        if (previous == state) return
+        if (state > 0L) {
+            log("sleep state watcher: sleeping ${fmtDateTime(state)}")
+            onFallAsleep(context, state, "sleep_state_poll")
+        } else if (state == -1L) {
+            val sp = prefs
+            val hadSession = (previous != null && previous > 0L) ||
+                sp?.getBoolean(KEY_HANDLED, false) == true ||
+                sp?.getBoolean(KEY_SNORE_HANDLED, false) == true
+            if (hadSession) {
+                onWakeUp(context)
+            } else {
+                log("sleep state watcher: awake")
+            }
+        }
+    }
+
+    /** 定时唤醒 / 自动检测鼾声：OPPO 健康检测到入睡（广播或持久化睡眠状态） */
+    private fun onFallAsleep(context: Context, confirmedAt: Long, source: String) {
         ensureConfig(context)
         val ctx = appContext ?: context
         val sp = prefs ?: return
         synchronized(lock) {
             val now = System.currentTimeMillis()
+            val lastEventAt = sp.getLong(KEY_LAST_SLEEP_AT, 0L)
+            if (lastEventAt > 0L && kotlin.math.abs(confirmedAt - lastEventAt) < 15 * 60_000L) {
+                log("fall asleep duplicate ignored [$source]")
+                return
+            }
+            sp.edit().putLong(KEY_LAST_SLEEP_AT, confirmedAt).commit()
             log(
-                "OPPO Health reported fall asleep (wakeEnabled=$wakeEnabled, " +
-                    "sleepMode=$sleepModeAlarm, duration=${wakeMinutes}min, " +
+                "OPPO Health reported fall asleep [$source], confirmed=${fmtDateTime(confirmedAt)} " +
+                    "(wakeEnabled=$wakeEnabled, sleepMode=$sleepModeAlarm, duration=${wakeMinutes}min, " +
                     "snoreEnabled=$snoreEnabled, snoreSleepMode=$snoreSleepMode)"
             )
             if (!wakeEnabled || sleepModeAlarm) {
                 log("wake alarm skipped: wake feature disabled or sleep mode alarm active")
             } else {
                 val lastTargetAt = sp.getLong(KEY_LAST_TARGET_AT, 0L)
-                val lastSleepAt = sp.getLong(KEY_LAST_SLEEP_AT, 0L)
-                if (sp.getBoolean(KEY_HANDLED, false) && now < lastTargetAt && now - lastSleepAt < 12 * 3600_000L) {
+                if (sp.getBoolean(KEY_HANDLED, false) && now < lastTargetAt) {
                     log("wake alarm skipped: same sleep session already handled, target=${fmtDateTime(lastTargetAt)}")
                 } else {
-                    val estSleepMs = now - LEAD_MS
+                    val estSleepMs = confirmedAt - LEAD_MS
                     val durationMin = wakeMinutes.coerceIn(1, 24 * 60)
                     val targetMs = estSleepMs + durationMin * 60_000L
                     if (targetMs <= now) {
                         log("wake alarm skipped: target already passed ${fmtDateTime(targetMs)}")
                     } else {
-                        createAndRecord(ctx, sp, targetMs, durationMin, KEY_HANDLED, KEY_LAST_TARGET_AT, KEY_LAST_SLEEP_AT, ALARM_LABEL, estSleepMs)
+                        createAndRecord(ctx, sp, targetMs, durationMin, KEY_HANDLED, KEY_LAST_TARGET_AT, KEY_LAST_SLEEP_AT, ALARM_LABEL, confirmedAt)
                     }
                 }
             }
@@ -267,6 +469,7 @@ internal object SleepWakeHook {
             } else {
                 log("snore monitor skipped: sleep-state snore scheme disabled")
             }
+            StatusBridge.notifyStatus(ctx)
         }
     }
 
@@ -281,10 +484,15 @@ internal object SleepWakeHook {
                 sp.edit()
                     .putBoolean(KEY_SM_HANDLED, false)
                     .putBoolean(KEY_SNORE_SM_HANDLED, false)
+                    .putBoolean(KEY_SM_SLEEPING, false)
                     .commit()
+                writeSleepModeSleeping(ctx, false)
                 log("OPPO Health sleep mode exited")
+                StatusBridge.notifySleepStatus(ctx)
                 return
             }
+            sp.edit().putBoolean(KEY_SM_SLEEPING, true).commit()
+            writeSleepModeSleeping(ctx, true)
             log(
                 "OPPO Health sleep mode entered (sleepModeAlarm=$sleepModeAlarm, " +
                     "wakeEnabled=$wakeEnabled, duration=${wakeMinutes}min, " +
@@ -308,6 +516,7 @@ internal object SleepWakeHook {
             } else {
                 log("snore monitor skipped: sleep-mode snore scheme disabled")
             }
+            StatusBridge.notifySleepStatus(ctx)
         }
     }
 
@@ -409,6 +618,7 @@ internal object SleepWakeHook {
                 .putBoolean(KEY_SNORE_HANDLED, false)
                 .commit()
             log("OPPO Health reported sleep wakeup")
+            StatusBridge.notifyStatus(appContext ?: context)
         }
     }
 

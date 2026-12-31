@@ -18,7 +18,24 @@ object ModuleState {
     const val EXTRA_WAKE_MINUTES = "wake_minutes"
     const val EXTRA_SNORE_ENABLED = "snore_enabled"
     const val EXTRA_SNORE_SLEEP_MODE = "snore_sleep_mode"
+    const val ACTION_STATUS_REQUEST = "com.oppohealth.tool.action.STATUS_REQUEST"
+    const val ACTION_STATUS_CHANGED = "com.oppohealth.tool.action.STATUS_CHANGED"
+    const val EXTRA_SLEEP_KNOWN = "sleep_known"
+    const val EXTRA_SLEEPING = "sleeping"
+    const val EXTRA_WRIST_CURRENT = "wrist_current"
+    const val EXTRA_WRIST_BASE = "wrist_base"
+    const val EXTRA_WRIST_DATE = "wrist_date"
+    const val EXTRA_UPDATED_AT = "updated_at"
     const val TARGET_PACKAGE = "com.heytap.health"
+
+    fun requestStatus(context: Context) {
+        try {
+            context.sendBroadcast(
+                Intent(ACTION_STATUS_REQUEST).setPackage(TARGET_PACKAGE)
+            )
+        } catch (_: Throwable) {
+        }
+    }
 
     fun broadcastState(
         context: Context,

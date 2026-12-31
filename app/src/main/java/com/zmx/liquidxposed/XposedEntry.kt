@@ -18,9 +18,12 @@ class XposedEntry : XposedModule() {
         const val PKG_CLOCK = "com.coloros.alarmclock"
     }
 
+    private var processName: String = ""
+
     private fun remotePrefs() = getRemotePreferences("liquidxposed")
 
     override fun onModuleLoaded(param: ModuleLoadedParam) {
+        processName = param.processName
         log(Log.INFO, TAG, "onModuleLoaded: process=${param.processName}")
         log(Log.INFO, TAG, "framework=$frameworkName($frameworkVersionCode) api=$apiVersion")
     }
@@ -38,6 +41,9 @@ class XposedEntry : XposedModule() {
         if (!param.isFirstPackage) return
 
         val prefs = remotePrefs()
+        if (param.packageName == PKG_OPPO_HEALTH || param.packageName == PKG_CLOCK) {
+            ScopeRestartHook.install(this) { msg -> log(Log.INFO, TAG, msg) }
+        }
 
         // 功能一：OPPO 健康「手腕温度显示」
         // 始终安装 Hook，开关状态在运行期实时读取 remote prefs，这样切换开关无需重启进程即可生效/还原
@@ -74,7 +80,8 @@ class XposedEntry : XposedModule() {
                     isSnoreSleepModeEnabled = {
                         val p = getRemotePreferences("liquidxposed")
                         p.getBoolean("feature_snore_enabled", false) && p.getInt("feature_snore_scheme", 0) == 1
-                    }
+                    },
+                    processName = processName
                 ) { msg ->
                     log(Log.INFO, TAG, msg)
                 }

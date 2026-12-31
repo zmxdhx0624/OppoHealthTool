@@ -61,7 +61,9 @@ internal object WristTemperatureHook {
                         val stats = fieldValue(self, "K") as? List<*>
                         val tips = fieldValue(self, "y")
                         if (tips != null) {
-                            val enabled = resolveEnabled(contextOfTips(tips))
+                            val ctx = contextOfTips(tips)
+                            StatusBridge.updateFromStats(stats, ctx)
+                            val enabled = resolveEnabled(ctx)
                             applyText(tips, if (enabled) buildBlock(stats, null) else null)
                         }
                     }
@@ -88,7 +90,9 @@ internal object WristTemperatureHook {
                         val tips = fieldValue(self, "D")
                         val timestamp = chain.getArg(0) as? Long ?: 0L
                         if (tips != null) {
-                            val enabled = resolveEnabled(contextOfTips(tips))
+                            val ctx = contextOfTips(tips)
+                            StatusBridge.updateFromStats(stats, ctx)
+                            val enabled = resolveEnabled(ctx)
                             applyText(tips, if (enabled) buildBlock(stats, dayKey(timestamp)) else null)
                         }
                     }
@@ -197,6 +201,7 @@ internal object WristTemperatureHook {
         val current = contentView.text?.toString() ?: return
         val base = current.substringBefore(TOOLTIP_MARKER)
         val stats = fieldValue(fragment, "K") as? List<*>
+        StatusBridge.updateFromStats(stats, contentView.context)
         val block = if (enabled) buildTooltipBlock(entry, stats) else null
         val next = if (block == null) base else base + TOOLTIP_MARKER + block
         if (next != current) {

@@ -34,5 +34,11 @@ object AppPrefs {
     const val KEY_SNORE_ENABLED = "feature_snore_enabled"
     const val KEY_SNORE_SCHEME = "feature_snore_scheme"
     const val KEY_SNORE_SLEEP_MODE = "feature_snore_sleep_mode"
+    const val KEY_STATUS_SLEEP_KNOWN = "status_sleep_known"
+    const val KEY_STATUS_SLEEPING = "status_sleeping"
+    const val KEY_STATUS_WRIST = "status_wrist_temp"
+    const val KEY_STATUS_WRIST_BASE = "status_wrist_base"
+    const val KEY_STATUS_WRIST_DATE = "status_wrist_date"
+    const val KEY_STATUS_UPDATED_AT = "status_updated_at"
     const val DEFAULT_WAKE_MINUTES = 450 // 7 小时 30 分钟
 }

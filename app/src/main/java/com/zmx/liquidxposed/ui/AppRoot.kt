@@ -1,6 +1,11 @@
 package com.zmx.liquidxposed.ui
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.AnimatedContent
@@ -20,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
@@ -43,6 +49,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -57,6 +66,7 @@ import com.zmx.liquidxposed.UpdateInfo
 import com.zmx.liquidxposed.ui.liquid.LiquidBottomTab
 import com.zmx.liquidxposed.ui.liquid.LiquidBottomTabs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -80,6 +90,11 @@ fun AppRoot() {
     var snoreEnabled by remember { mutableStateOf(if (hasSnoreScheme) legacySnoreEnabled else (legacySnoreEnabled || legacySnoreSleepMode)) }
     var snoreScheme by remember { mutableStateOf(if (hasSnoreScheme) prefs.getInt(AppPrefs.KEY_SNORE_SCHEME, 0) else if (legacySnoreSleepMode) 1 else 0) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
+    var sleepKnown by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_STATUS_SLEEP_KNOWN, false)) }
+    var sleeping by remember { mutableStateOf(prefs.getBoolean(AppPrefs.KEY_STATUS_SLEEPING, false)) }
+    var wristCurrent by remember { mutableIntStateOf(prefs.getInt(AppPrefs.KEY_STATUS_WRIST, 0)) }
+    var wristBase by remember { mutableIntStateOf(prefs.getInt(AppPrefs.KEY_STATUS_WRIST_BASE, 0)) }
+    var wristDate by remember { mutableIntStateOf(prefs.getInt(AppPrefs.KEY_STATUS_WRIST_DATE, 0)) }
     val activated by ModuleActivation.activated.collectAsState()
 
     var themeMode by remember { mutableStateOf(prefs.getInt(AppPrefs.KEY_THEME_MODE, 0)) }
@@ -95,7 +110,101 @@ fun AppRoot() {
         label = "themeProgress"
     )
     val isLight = lightProgress >= 0.5f
-    val accent = AccentPalette.MONET
+    val appContext = context.applicationContext
+    var wallpaperVersion by remember { mutableIntStateOf(0) }
+    DisposableEffect(appContext) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_WALLPAPER_CHANGED) {
+                    wallpaperVersion++
+                }
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_WALLPAPER_CHANGED)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                appContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                appContext.registerReceiver(receiver, filter)
+            }
+        } catch (_: Throwable) {
+        }
+        onDispose {
+            try {
+                appContext.unregisterReceiver(receiver)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+    DisposableEffect(appContext) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                if (intent?.action != ModuleState.ACTION_STATUS_CHANGED) return
+                sleepKnown = intent.getBooleanExtra(ModuleState.EXTRA_SLEEP_KNOWN, sleepKnown)
+                sleeping = intent.getBooleanExtra(ModuleState.EXTRA_SLEEPING, sleeping)
+                wristCurrent = intent.getIntExtra(ModuleState.EXTRA_WRIST_CURRENT, wristCurrent)
+                wristBase = intent.getIntExtra(ModuleState.EXTRA_WRIST_BASE, wristBase)
+                wristDate = intent.getIntExtra(ModuleState.EXTRA_WRIST_DATE, wristDate)
+                prefs.edit()
+                    .putBoolean(AppPrefs.KEY_STATUS_SLEEP_KNOWN, sleepKnown)
+                    .putBoolean(AppPrefs.KEY_STATUS_SLEEPING, sleeping)
+                    .putInt(AppPrefs.KEY_STATUS_WRIST, wristCurrent)
+                    .putInt(AppPrefs.KEY_STATUS_WRIST_BASE, wristBase)
+                    .putInt(AppPrefs.KEY_STATUS_WRIST_DATE, wristDate)
+                    .putLong(AppPrefs.KEY_STATUS_UPDATED_AT, intent.getLongExtra(ModuleState.EXTRA_UPDATED_AT, 0L))
+                    .apply()
+            }
+        }
+        val filter = IntentFilter(ModuleState.ACTION_STATUS_CHANGED)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                appContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                appContext.registerReceiver(receiver, filter)
+            }
+        } catch (_: Throwable) {
+        }
+        onDispose {
+            try {
+                appContext.unregisterReceiver(receiver)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    resumed = true
+                    resumeTick++
+                }
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> resumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(selected, resumed, resumeTick) {
+        if (selected == 0 && resumed) {
+            repeat(3) {
+                ModuleState.requestStatus(context)
+                if (it < 2) delay(700)
+            }
+            while (true) {
+                delay(3000)
+                ModuleState.requestStatus(context)
+            }
+        }
+    }
+    val accent = remember(isLight, wallpaperVersion) {
+        AccentPalette.monet(context, isLight)
+    }
     val contentColor = lerp(Color(0xFFF2F2F7), Color(0xFF1C1C1E), lightProgress)
     val subColor = lerp(Color(0xFFAEAEB2), Color(0xFF3A3A3C), lightProgress)
     val backgroundColor = lerp(Color(0xFF000000), Color(0xFFFFFFFF), lightProgress)
@@ -152,6 +261,7 @@ fun AppRoot() {
             snoreEnabled = snoreEnabled && snoreScheme == 0,
             snoreSleepMode = snoreEnabled && snoreScheme == 1
         )
+        ModuleState.requestStatus(context)
     }
 
     fun setSnoreConfig(enabled: Boolean, scheme: Int) {
@@ -171,6 +281,7 @@ fun AppRoot() {
             snoreEnabled = enabled && scheme == 0,
             snoreSleepMode = enabled && scheme == 1
         )
+        ModuleState.requestStatus(context)
     }
 
     // 进入界面时同步一次最新配置，确保目标进程拿到的是当前值
@@ -204,8 +315,8 @@ fun AppRoot() {
             return@LaunchedEffect
         }
         val currentVersion = try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.1.0"
-        } catch (_: Throwable) { "1.1.0" }
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.1.1"
+        } catch (_: Throwable) { "1.1.1" }
         val result = withContext(Dispatchers.IO) { UpdateChecker.fetchLatest() }
         result.onSuccess { info ->
             if (UpdateChecker.isNewer(info.version, currentVersion)) {
@@ -269,7 +380,12 @@ fun AppRoot() {
                     0 -> HomeScreen(
                         backdrop = backdrop,
                         theme = theme,
-                        activated = activated
+                        activated = activated,
+                        sleepKnown = sleepKnown,
+                        sleeping = sleeping,
+                        wristCurrent = wristCurrent,
+                        wristBase = wristBase,
+                        wristDate = wristDate
                     )
                     1 -> FeatureScreen(
                         backdrop = backdrop,
@@ -319,6 +435,15 @@ fun AppRoot() {
                     }
                 )
                 .height(150.dp)
+        )
+
+        ScopeRestartButton(
+            backdrop = barBackdrop,
+            theme = theme,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 12.dp, end = 20.dp)
         )
 
         Box(
